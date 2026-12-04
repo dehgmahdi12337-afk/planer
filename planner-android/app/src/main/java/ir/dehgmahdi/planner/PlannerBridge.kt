@@ -7,7 +7,7 @@ import android.webkit.JavascriptInterface
  * این کلاس فقط پیام‌ها را به میزبان اندرویدی تحویل می‌دهد؛
  * منطق ذخیره‌سازی، اعلان و پشتیبان‌گیری در لایه میزبان باقی می‌ماند.
  */
-internal class PlannerBridge(private val host: Host) {
+class PlannerBridge(private val host: Host) {
     interface Host {
         fun sync(json: String)
         fun perm()
