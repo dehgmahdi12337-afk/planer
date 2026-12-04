@@ -284,6 +284,7 @@ body{transition:background-color .2s}body.hab{background:#F4F0FA}:root.dk body.h
   <main id="view"></main>
 </div>
 <div id="dock"><nav id="nav"></nav><button id="fab" data-a="add" aria-label="افزودن"></button><div id="amenu"></div></div><div id="blur" data-a="tclose"></div><div id="toast"></div><div id="splash">آینده‌ت رو خودت بنویس</div>
+<script src="js/storage.js"></script>
 <script>
 'use strict';
 const $=i=>document.getElementById(i),A={},NA=window.Android||null;
@@ -330,15 +331,15 @@ function migrate(o){const tasks=[],R={};
   tasks.push(t);if(x.done){const k=d?(x.doneAt||x.date||TD()):(t.date||'once');(R[id]=R[id]||{})[k]={d:1,t:Date.now(),dt:k,a:x.act||0}}});
  (o.habits||[]).forEach(h=>{const id=h.id||uid();tasks.push({id,title:String(h.name),note:'',type:'d',days:h.days||[0,1,2,3,4,5,6],date:'',rep:false,pri:1,time:'',rem:0,est:0,from:addD(TD(),-365),cr:0});R[id]={};Object.keys((o.hl||{})[h.id]||{}).forEach(k=>{R[id][k]={d:1,t:0,dt:k}})});
  return{tasks,R}}
-function load(){let r=null;try{r=JSON.parse(localStorage.getItem('planner3'))}catch(e){}
+function load(){let r=null;try{r=JSON.parse(PlannerStorage.read('planner3'))}catch(e){}
  if(r&&r.v===3)S=Object.assign(S,r);
- else for(const k of['planner-v2','planner-v1']){try{const o=JSON.parse(localStorage.getItem(k));if(o){Object.assign(S,migrate(o));if(o.theme)S.theme=o.theme;break}}catch(e){}}
+ else for(const k of['planner-v2','planner-v1']){try{const o=JSON.parse(PlannerStorage.read(k));if(o){Object.assign(S,migrate(o));if(o.theme)S.theme=o.theme;break}}catch(e){}}
  S.notes=(S.notes||[]).filter(n=>n&&(!n.trashedAt||Date.now()-n.trashedAt<30*86400000));S.notes.forEach(n=>{n.body=cleanHTML(n.body||'')});if(!S.nwhite){S.notes.forEach(n=>{if(!n.color||n.color==='#F6E1B3')n.color='#FFFFFF'});S.nwhite=1}purgeStale()}
 function purgeStale(){let n=0;S.tasks=S.tasks.filter(t=>{if(t.type==='d'||t.rep||!t.date)return true;if(daysAgo(t.date)<=MISSED_KEEP)return true;if(Object.values(S.R[t.id]||{}).some(r=>r&&r.d))return true;n++;delete S.R[t.id];if(S.tm&&S.tm.id===t.id)S.tm=null;return false});if(n){S.lost=(S.lost||0)+n;save()}return n}
 let LASTDAY=TD();
 function dayTick(){const d=TD();if(d!==LASTDAY){LASTDAY=d;if(DAY<d&&!$('noteEditor')){DAY=d;CAL_M=mfirst(d)}}if(purgeStale()&&!document.querySelector('.ov'))render()}
 setInterval(dayTick,60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)dayTick()});
-function save(){try{localStorage.setItem('planner3',JSON.stringify(S))}catch(e){}syncSoon()}
+function save(){try{PlannerStorage.write('planner3',JSON.stringify(S))}catch(e){}syncSoon()}
 /* ---------- occurrences ---------- */
 function occ(D){const out=[];S.tasks.forEach(t=>{
  if(t.type==='d'){if(isDue(t,D))out.push([t,D])}
@@ -902,7 +903,7 @@ function restoreText(text){let o;try{o=JSON.parse(text)}catch(e){return toast('�
  let n;if(o&&o.app==='planner'&&o.v===3&&Array.isArray(o.tasks)&&o.R&&typeof o.R==='object'){if(o.tasks.some(t=>!t||!t.id||!t.title||!['d','w','m'].includes(t.type)))return toast('فایل پشتیبان ناقص است');n={tasks:o.tasks,R:o.R,notes:(Array.isArray(o.notes)?o.notes:[]).filter(x=>x&&x.id).map(x=>Object.assign({},x,{body:cleanHTML(x.body||'')})),theme:o.theme||'',accent:o.accent||'',font:o.font,allowPastEdit:!!o.allowPastEdit}}
  else if(o&&(Array.isArray(o)||Array.isArray(o.tasks))){n=migrate(o);n.theme=o.theme||'';n.accent='';n.notes=[]}else return toast('این فایل مربوط به Planner نیست');
  const d=o.t?new Date(o.t).toLocaleString('fa-IR',{dateStyle:'medium',timeStyle:'short'}):'نامشخص';
- ask('بازیابی اطلاعات',`فایل شامل ${fs(n.tasks.length)} کار است (تاریخ تهیه: ${d}). اطلاعات فعلی با این فایل جایگزین می‌شه. ادامه بدم؟`,'بازیابی',()=>{try{localStorage.setItem('planner3_prev',JSON.stringify(S))}catch(e){}S.tasks=n.tasks;S.R=n.R;S.notes=n.notes||[];S.theme=n.theme;S.accent=n.accent||S.accent;S.font=n.font||'Vazirmatn';S.allowPastEdit=!!n.allowPastEdit;S.tm=null;save();applyTheme();render();toast('اطلاعات بازیابی شد')})}
+ ask('بازیابی اطلاعات',`فایل شامل ${fs(n.tasks.length)} کار است (تاریخ تهیه: ${d}). اطلاعات فعلی با این فایل جایگزین می‌شه. ادامه بدم؟`,'بازیابی',()=>{try{PlannerStorage.write('planner3_prev',JSON.stringify(S))}catch(e){}S.tasks=n.tasks;S.R=n.R;S.notes=n.notes||[];S.theme=n.theme;S.accent=n.accent||S.accent;S.font=n.font||'Vazirmatn';S.allowPastEdit=!!n.allowPastEdit;S.tm=null;save();applyTheme();render();toast('اطلاعات بازیابی شد')})}
 window.onNative=o=>{if(o.k==='status'){NS=o;const s=$('spg');if(s)s.innerHTML=setH()}
  else if(o.k==='pull'){(o.pending||[]).forEach(p=>{const t=task(p.id);if(t&&!isD(t,p.key)&&!lockedKey(p.key)){if(t.type==='d')addSession(t,p.key,{});else setRec(t,p.key,{d:1,t:Date.now(),dt:TD()})}});if((o.pending||[]).length)save();if(o.open&&task(o.open))openForm(o.open);else if(o.add)openForm('','w');if(o.widgetTime&&task(o.widgetTime.id))openAct(o.widgetTime.id,o.widgetTime.key);render()}
  else if(o.k==='restore')restoreText(o.text);else if(o.k==='toast')toast(o.msg)};

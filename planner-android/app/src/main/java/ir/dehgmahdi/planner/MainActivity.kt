@@ -30,7 +30,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), PlannerBridge.Host {
     private lateinit var web: WebView
     private var pageReady = false
     private var pendingExport: String? = null
@@ -101,7 +101,7 @@ class MainActivity : ComponentActivity() {
         web.isLongClickable = false
         web.setOnLongClickListener { true }
         web.setBackgroundColor(Color.parseColor("#F5F7FA"))
-        web.addJavascriptInterface(Bridge(), "Android")
+        web.addJavascriptInterface(PlannerBridge(this), "Android")
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(
                 view: WebView, request: WebResourceRequest
@@ -218,65 +218,59 @@ class MainActivity : ComponentActivity() {
 
     private fun date() = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
 
-    inner class Bridge {
-        @JavascriptInterface
-        fun sync(json: String) {
-            try {
-                val o = JSONObject(json)
-                sp.edit().putString("state", o.getString("state"))
-                    .putString("wd", o.getJSONArray("widget").toString()).apply()
-                Alarms.apply(this@MainActivity, o.getJSONArray("alarms").toString())
-                PlannerWidget.refresh(this@MainActivity)
-            } catch (e: Exception) {
-            }
-        }
 
-        @JavascriptInterface
-        fun perm() { runOnUiThread { askNotif() } }
 
-        @JavascriptInterface
-        fun test() {
-            if (NotificationManagerCompat.from(this@MainActivity).areNotificationsEnabled()) {
-                Alarms.show(this@MainActivity, 424242, "پلنر · اعلان آزمایشی", "اعلان‌ها درست کار می‌کنند.")
-            } else {
-                toast("اجازه‌ی اعلان داده نشده؛ اول «فعال‌سازی اعلان» را بزن.")
-            }
-        }
-
-        @JavascriptInterface
-        fun backupNow() { runOnUiThread { createBackup.launch("planner-backup-" + date() + ".json") } }
-
-        @JavascriptInterface
-        fun restorePick() { runOnUiThread { openDoc.launch(arrayOf("*/*")) } }
-
-        @JavascriptInterface
-        fun pickDir() { runOnUiThread { openTree.launch(null) } }
-
-        @JavascriptInterface
-        fun autoBackup(on: Boolean) {
-            sp.edit().putBoolean("auto", on).apply()
-            Backup.schedule(this@MainActivity, on)
-            runOnUiThread { push() }
-        }
-
-        @JavascriptInterface
-        fun exportFile(name: String, mime: String, content: String) {
-            runOnUiThread {
-                pendingExport = content
-                if (mime == "text/csv") createCsv.launch(name) else createJson.launch(name)
-            }
-        }
-
-        @JavascriptInterface
-        fun bars(dark: Boolean) {
-            runOnUiThread {
-                val c = WindowInsetsControllerCompat(window, web)
-                c.isAppearanceLightStatusBars = !dark
-                c.isAppearanceLightNavigationBars = !dark
-                val col = Color.parseColor(if (dark) "#0E131A" else "#F5F7FA")
-                web.setBackgroundColor(col)
-                window.decorView.setBackgroundColor(col)
-            }
+    override fun sync(json: String) {
+        try {
+            val o = JSONObject(json)
+            sp.edit().putString("state", o.getString("state"))
+                .putString("wd", o.getJSONArray("widget").toString()).apply()
+            Alarms.apply(this, o.getJSONArray("alarms").toString())
+            PlannerWidget.refresh(this)
+        } catch (e: Exception) {
         }
     }
+
+    override fun perm() { runOnUiThread { askNotif() } }
+
+    override fun test() {
+        if (NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+            Alarms.show(this, 424242, "پلنر · اعلان آزمایشی", "اعلان‌ها درست کار می‌کنند.")
+        } else {
+            toast("اجازه‌ی اعلان داده نشده؛ اول «فعال‌سازی اعلان» را بزن.")
+        }
+    }
+
+    override fun backupNow() {
+        runOnUiThread { createBackup.launch("planner-backup-" + date() + ".json") }
+    }
+
+    override fun restorePick() { runOnUiThread { openDoc.launch(arrayOf("*/*")) } }
+
+    override fun pickDir() { runOnUiThread { openTree.launch(null) } }
+
+    override fun autoBackup(on: Boolean) {
+        sp.edit().putBoolean("auto", on).apply()
+        Backup.schedule(this, on)
+        runOnUiThread { push() }
+    }
+
+    override fun exportFile(name: String, mime: String, content: String) {
+        runOnUiThread {
+            pendingExport = content
+            if (mime == "text/csv") createCsv.launch(name) else createJson.launch(name)
+        }
+    }
+
+    override fun bars(dark: Boolean) {
+        runOnUiThread {
+            val c = WindowInsetsControllerCompat(window, web)
+            c.isAppearanceLightStatusBars = !dark
+            c.isAppearanceLightNavigationBars = !dark
+            val col = Color.parseColor(if (dark) "#0E131A" else "#F5F7FA")
+            web.setBackgroundColor(col)
+            window.decorView.setBackgroundColor(col)
+        }
+    }
+
 }
