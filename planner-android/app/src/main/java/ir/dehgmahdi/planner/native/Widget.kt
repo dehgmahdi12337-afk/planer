@@ -1,4 +1,4 @@
-package ir.dehgmahdi.planner
+package ir.dehgmahdi.planner.native
 
 import android.app.Activity
 import android.app.PendingIntent
@@ -17,6 +17,9 @@ import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import org.json.JSONArray
 import org.json.JSONObject
+import ir.dehgmahdi.planner.R
+import ir.dehgmahdi.planner.MainActivity
+import ir.dehgmahdi.planner.data.Store
 
 class PlannerWidget : AppWidgetProvider() {
     override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) {

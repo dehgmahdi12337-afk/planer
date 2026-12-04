@@ -29,6 +29,10 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import ir.dehgmahdi.planner.data.Store
+import ir.dehgmahdi.planner.native.Alarms
+import ir.dehgmahdi.planner.native.Backup
+import ir.dehgmahdi.planner.native.PlannerWidget
 
 class MainActivity : ComponentActivity() {
     private lateinit var web: WebView

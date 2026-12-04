@@ -1,5 +1,13 @@
 # Planner — راهنمای ساخت، نصب و تست
 
+## ساختار معماری
+
+- **Frontend:** [`app/src/main/assets/planner.html`](app/src/main/assets/planner.html) و [`planner.css`](app/src/main/assets/planner.css) برای ساختار و ظاهر؛ [`planner.js`](app/src/main/assets/planner.js) برای رندر و تعاملات رابط.
+- **Backend/Application:** منطق کارها، عادت‌ها، تقویم و محاسبات در [`planner.js`](app/src/main/assets/planner.js) نگهداری می‌شود.
+- **Database:** بارگذاری، مهاجرت، ذخیره‌سازی و بازیابی در [`database.js`](app/src/main/assets/database.js) قرار دارد؛ Android داده‌های اصلی را در `SharedPreferences` به‌وسیله‌ی [`data/Store.kt`](app/src/main/java/ir/dehgmahdi/planner/data/Store.kt) نگه می‌دارد.
+- **Native Android:** اعلان‌ها و زمان‌بندی در [`native/Alarms.kt`](app/src/main/java/ir/dehgmahdi/planner/native/Alarms.kt)، پشتیبان‌گیری در [`native/Backup.kt`](app/src/main/java/ir/dehgmahdi/planner/native/Backup.kt) و ویجت در [`native/Widget.kt`](app/src/main/java/ir/dehgmahdi/planner/native/Widget.kt) قرار دارند.
+- **پل ارتباطی:** [`native.js`](app/src/main/assets/native.js) ارتباط امن وب با Android را و [`MainActivity.kt`](app/src/main/java/ir/dehgmahdi/planner/MainActivity.kt) پل جاوااسکریپت و WebView را مدیریت می‌کند.
+
 شناسه‌ی برنامه: `ir.dehgmahdi.planner` · حداقل اندروید ۶ (API 23) · Target API 36 · خروجی: APK امضاشده با کلید دائمی
 
 ## ۱) آپلود پروژه به GitHub

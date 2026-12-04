@@ -1,4 +1,4 @@
-package ir.dehgmahdi.planner
+package ir.dehgmahdi.planner.native
 
 import android.annotation.SuppressLint
 import android.app.AlarmManager
@@ -12,6 +12,9 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import org.json.JSONArray
+import ir.dehgmahdi.planner.R
+import ir.dehgmahdi.planner.data.Store
+import ir.dehgmahdi.planner.MainActivity
 
 object Alarms {
     const val CH = "reminders"
