@@ -22,7 +22,7 @@ function widgetList(){
 let st;
 function syncSoon(){clearTimeout(st);st=setTimeout(sync,600)}
 function sync(){
- if(!NA)return;
+ if(!NA||S.migrationBlocked||S.storageBlocked)return;
  try{NA.sync(JSON.stringify({state:JSON.stringify(exportState()),alarms:alarmsList(),widget:widgetList(),dark:document.documentElement.classList.contains('dk')}))}catch(e){}
 }
 
@@ -32,8 +32,8 @@ window.onNative=o=>{
  }else if(o.k==='pull'){
   (o.pending||[]).forEach(p=>{
    const t=task(p.id);
-   if(t&&!isD(t,p.key)&&!lockedKey(p.key)){
-    if(t.type==='d')addSession(t,p.key,{});
+   if(t&&!isD(t,p.key)&&!lockedKey(p.key,t)){
+    if(isHabit(t))addSession(t,p.key,{});
     else setRec(t,p.key,{d:1,t:Date.now(),dt:TD()});
    }
   });

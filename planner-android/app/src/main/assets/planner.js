@@ -28,46 +28,51 @@ const LATE_CREDIT=daysLate=>.5;
 const MOVE_NEEDS_EDIT=false;
 const MISSED_KEEP=2;
 
-let S={v:3,tasks:[],R:{},theme:'',accent:'',tm:null,ws:0,fz:1},NS={},DAY=TD(),CAL_M=mfirst(TD()),CAL_WK=false,TAB='days',SP={mode:'w',off:0},F=null,DP=null,AD=null,ASK=null,curDay=TD(),OD={v:'list',id:'',k:''},OM=null;
-const task=id=>S.tasks.find(t=>t.id===id);
+let S={v:4,tasks:[],habits:[],R:{},HR:{},theme:'',accent:'',tm:null,ws:0,fz:1},NS={},DAY=TD(),CAL_M=mfirst(TD()),CAL_WK=false,TAB='days',SP={mode:'w',off:0},F=null,DP=null,AD=null,ASK=null,curDay=TD(),OD={v:'list',id:'',k:''},OM=null;
+const task=id=>S.tasks.find(t=>t.id===id)||S.habits.find(t=>t.id===id);
+const isHabit=t=>!!(t&&t.kind==='habit');
+const canTimer=t=>!!t&&!isHabit(t)&&t.est>0;
+const allEntities=()=>S.tasks.concat(S.habits);
 const PC=['#53C168','#FEC54E','#FD645D'],PC_NONE='#7651F4';
 const priColor=t=>(t&&t.pri!==undefined&&t.pri!==null&&t.pri!=='')?(PC[t.pri]||PC_NONE):PC_NONE;
 
-const rec=(t,k)=>(S.R[t.id]||{})[k]||null,isD=(t,k)=>{const r=rec(t,k);return!!(r&&r.d)};
-const setRec=(t,k,o)=>{const m=S.R[t.id]=S.R[t.id]||{};if(o)m[k]=o;else delete m[k]};
-const isIso=k=>/^\d{4}-\d\d-\d\d$/.test(k),lockedKey=k=>isIso(k)&&k!==TD()&&!(S.allowPastEdit&&k<TD());
+const history=t=>isHabit(t)?S.HR:S.R;
+const rec=(t,k)=>(history(t)[t.id]||{})[k]||null,isD=(t,k)=>{const r=rec(t,k);return!!(r&&r.d)};
+const setRec=(t,k,o)=>{const H=history(t),m=H[t.id]=H[t.id]||{};if(o)m[k]=o;else delete m[k]};
+const inProgress=(t,k)=>canTimer(t)&&!isD(t,k)&&!!(S.tm&&S.tm.id===t.id&&S.tm.k===k);
+const isIso=k=>/^\d{4}-\d\d-\d\d$/.test(k),lockedKey=(k,t)=>isIso(k)&&k!==TD()&&(k>TD()||(isHabit(t)?daysAgo(k)>=7:!S.allowPastEdit));
 const daysAgo=iso=>Math.round((new Date(TD()+'T12:00:00')-new Date(iso+'T12:00:00'))/864e5);
 const cleanHTML=h=>{try{const d=new DOMParser().parseFromString('<body>'+h,'text/html');d.querySelectorAll('script,style,iframe,object,embed,link,meta,form,input,button,svg,math,base,img,video,audio').forEach(n=>n.remove());d.body.querySelectorAll('*').forEach(el=>{[...el.attributes].forEach(a=>{const n=a.name.toLowerCase();if(n.startsWith('on')||n==='srcdoc'||/^(javascript|data|vbscript):/i.test(a.value.trim()))el.removeAttribute(a.name);else if(n==='style'){const ok=[];String(a.value).split(';').forEach(d=>{const k=d.indexOf(':');if(k<0)return;const p=d.slice(0,k).trim().toLowerCase(),v=d.slice(k+1).trim().toLowerCase();if(p==='color'&&/^(#[0-9a-f]{3,8}|rgba?\([\d\s,.%]+\))$/.test(v))ok.push('color:'+v);else if(p==='font-size'&&/^[\d.]+(em|%|px)$/.test(v))ok.push('font-size:'+v);else if(p==='font-weight'&&/^(bold|normal|[1-9]00)$/.test(v))ok.push('font-weight:'+v);else if(p==='text-align'&&/^(left|right|center|justify)$/.test(v))ok.push('text-align:'+v)});if(ok.length)el.setAttribute('style',ok.join(';'));else el.removeAttribute(a.name)}})});return d.body.innerHTML}catch(e){return''}};
-function purgeStale(){let n=0;S.tasks=S.tasks.filter(t=>{if(t.type==='d'||t.rep||!t.date)return true;if(daysAgo(t.date)<=MISSED_KEEP)return true;if(Object.values(S.R[t.id]||{}).some(r=>r&&r.d))return true;n++;delete S.R[t.id];if(S.tm&&S.tm.id===t.id)S.tm=null;return false});if(n){S.lost=(S.lost||0)+n;save()}return n}
+function purgeStale(){let n=0;S.tasks=S.tasks.filter(t=>{if(t.rep||!t.date)return true;if(daysAgo(t.date)<=MISSED_KEEP)return true;if(Object.values(S.R[t.id]||{}).some(r=>r&&r.d))return true;n++;delete S.R[t.id];if(S.tm&&S.tm.id===t.id)S.tm=null;return false});if(n){S.lost=(S.lost||0)+n;save()}return n}
 let LASTDAY=TD();
 function dayTick(){const d=TD();if(d!==LASTDAY){LASTDAY=d;if(DAY<d&&!$('noteEditor')){DAY=d;CAL_M=mfirst(d)}}if(purgeStale()&&!document.querySelector('.ov'))render()}
 setInterval(dayTick,60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)dayTick()});
 /* ---------- occurrences ---------- */
-function occ(D){const out=[];S.tasks.forEach(t=>{
- if(t.type==='d'){if(isDue(t,D))out.push([t,D])}
- else if(t.date){let ok=D===t.date;if(!ok&&t.rep&&D>t.date)ok=t.type==='w'?dow(D)===dow(t.date):jp(D).d===jp(t.date).d;if(ok)out.push([t,D])}});return out}
+function occ(D){const out=[];S.habits.forEach(h=>{if(isDue(h,D))out.push([h,D])});
+S.tasks.forEach(t=>{if(t.date){let ok=D===t.date;if(!ok&&t.rep&&D>t.date)ok=t.type==='w'?dow(D)===dow(t.date):jp(D).d===jp(t.date).d;if(ok)out.push([t,D])}});return out}
 const ukey=(t,D)=>!t.rep?'once':t.type==='w'?'w'+wstart(D):'m'+ym(D);
-function dayItems(D){const a=occ(D).filter(([t])=>t.type!=='d').map(([t,k])=>({t,k,d:isD(t,k)}));
- if(D===TD())S.tasks.filter(t=>t.type!=='d'&&!t.date).forEach(t=>{const k=ukey(t,D),d=isD(t,k);if(d&&!t.rep&&(rec(t,k)||{}).dt!==D)return;a.push({t,k,d,u:1})});return a}
-function missed(n){const td=TD(),a=[];for(let i=1;i<=n;i++){const D=addD(td,-i);occ(D).forEach(([t,k])=>{if(t.type!=='d'&&!t.rep&&!isD(t,k))a.push({t,k,D})})}return a}
+function dayItems(D){const a=occ(D).filter(([t])=>!isHabit(t)).map(([t,k])=>({t,k,d:isD(t,k)}));
+if(D===TD())S.tasks.filter(t=>!t.date).forEach(t=>{const k=ukey(t,D),d=isD(t,k);if(d&&!t.rep&&(rec(t,k)||{}).dt!==D)return;a.push({t,k,d,u:1})});return a}
+function missed(n){const td=TD(),a=[];for(let i=1;i<=n;i++){const D=addD(td,-i);occ(D).forEach(([t,k])=>{if(!isHabit(t)&&!t.rep&&!isD(t,k))a.push({t,k,D})})}return a}
 const tm=s=>s||'99:99',srt=(a,b)=>(b.t.pri??-1)-(a.t.pri??-1)||(tm(a.t.time)<tm(b.t.time)?-1:tm(a.t.time)>tm(b.t.time)?1:0)||a.t.title.localeCompare(b.t.title,'fa');
 const srtDone=(a,b)=>((rec(a.t,a.k)||{}).t||0)-((rec(b.t,b.k)||{}).t||0);
 function streak(t){let s=0;for(let i=0;i<400;i++){const D=addD(TD(),-i);if(!isDue(t,D))continue;if(isD(t,D))s++;else if(i===0)continue;else break}return s}
 const cmpC=(e,a)=>{const d=Math.abs(a-e)/e;return d<=ACC[0]?'g':d<=ACC[1]?'y':'r'};
 const cmp=(e,a)=>`<span class="cp ${cmpC(e,a)}">تخمین ${fm(e)} · واقعی ${fm(a)}</span>`;
 /* ---------- views ---------- */
-const isDue=(t,D)=>t.type==='d'&&t.days.includes(dow(D))&&D>=t.from&&!(t.ps||[]).some(r=>D>=r[0]&&(!r[1]||D<=r[1]));
+const isDue=(t,D)=>isHabit(t)&&t.days.includes(dow(D))&&D>=t.from&&!(t.ps||[]).some(r=>D>=r[0]&&(!r[1]||D<=r[1]));
 const cellS=(t,D)=>{if(!isDue(t,D))return'off';if(isD(t,D))return'ok';return D<TD()?'no':'pd'};
 const DESC={};
 function rowH(it){const t=it.t,r=rec(t,it.k),meta=[];
- const typLabel=t.type==='d'?'عادت':(!t.date?'بدون تاریخ':(t.type==='m'?(t.rep?'ماهانه':'ماهانه'):(t.rep?'هفتگی':'روزانه')));
+ const typLabel=isHabit(t)?'عادت':(!t.date?'بدون تاریخ':(t.type==='m'?'ماهانه':(t.rep?'هفتگی':'روزانه')));
  meta.push(typLabel);
  if(!it.d&&!t.rep&&t.date&&t.date<TD())meta.push('<span style="font-weight:700;text-decoration:underline">عقب‌افتاده</span>');
  if(t.time){const eM=toM(t.time)+(t.est>0?t.est:0);meta.push(ic('clock',12)+' '+fs(t.time)+(t.est>0?' – '+fs(hm(eM)):''))}
- if(t.est&&!(r&&r.a))meta.push((t.type==='d'?'هدف ':'')+fm(t.est));
+ if(t.est&&!(r&&r.a))meta.push((isHabit(t)?'هدف ':'')+fm(t.est));
+ if(inProgress(t,it.k))meta.push('در حال انجام');
  if(t.subs&&t.subs.length){const dn=t.subs.filter(s=>s.done).length;meta.push(fs(dn)+'/'+fs(t.subs.length)+' مرحله')}
  const hasNote=!!(t.note&&t.note.trim()),open=!!DESC[t.id+'|'+it.k],col=priColor(t);
- return `<div class="tw"><div class="tact"><button class="ta red" data-a="tdel" data-t="${t.id}">${ic('x',17)}حذف</button><button class="ta" data-a="tedit" data-t="${t.id}">${ic('note',17)}اصلاح کار</button></div><div class="t${it.d?' d':''}${lockedKey(it.k)?' lk':''}" data-a="cb" data-t="${t.id}" data-k="${it.k}" style="--pc:${col}"><span class="cb${it.d?' on':''}">${it.d?ic('check',15):''}</span><div class="n"><b>${esc(t.title)}</b>${meta.length?`<small>${meta.join(' · ')}</small>`:''}${open&&hasNote?`<div class="tdesc">${esc(t.note)}</div>`:''}${it.d&&r&&r.a&&t.est?cmp(t.est,r.a):''}</div>${hasNote?`<button class="dbt${open?' on':''}" data-a="tdesc" data-t="${t.id}" data-k="${it.k}" aria-label="توضیحات">${ic('note',15)}</button>`:''}</div></div>`}
+ return `<div class="tw"><div class="tact"><button class="ta red" data-a="tdel" data-t="${t.id}">${ic('x',17)}حذف</button><button class="ta" data-a="tedit" data-t="${t.id}">${ic('note',17)}اصلاح کار</button></div><div class="t${it.d?' d':''}${lockedKey(it.k,t)?' lk':''}" data-a="cb" data-t="${t.id}" data-k="${it.k}" style="--pc:${col}"><span class="cb${it.d?' on':''}">${it.d?ic('check',15):''}</span><div class="n"><b>${esc(t.title)}</b>${meta.length?`<small>${meta.join(' · ')}</small>`:''}${open&&hasNote?`<div class="tdesc">${esc(t.note)}</div>`:''}${it.d&&r&&r.a&&t.est?cmp(t.est,r.a):''}</div>${hasNote?`<button class="dbt${open?' on':''}" data-a="tdesc" data-t="${t.id}" data-k="${it.k}" aria-label="توضیحات">${ic('note',15)}</button>`:''}</div></div>`}
 function listH(a){const out=[],pos={};a.forEach(it=>{const nid=it.t.nid;if(!nid){out.push(rowH(it));return}if(pos[nid]!==undefined){out[pos[nid]].rows.push(it);return}pos[nid]=out.length;out.push({nid,rows:[it]})});
  return out.map(o=>{if(typeof o==='string')return o;const n=noteById(o.nid),dn=o.rows.filter(i=>i.d).length;return`<div class="g ckgrp"><h4>${ic('checklist',16)}<span>${esc((n&&n.title)||'چک‌لیست')}</span><em>${fs(dn)}/${fs(o.rows.length)}</em></h4>${o.rows.map(rowH).join('')}</div>`}).join('')}
 
@@ -124,7 +129,7 @@ function schedH(){const td=TD(),isT=DAY===td,now=nowM();
  let cl=[],cur=null;its.forEach(i=>{if(!cur||i.s>=cur.e){cur={e:i.e,c:[],n:0};cl.push(cur)}let c=cur.c.findIndex(x=>x<=i.s);if(c<0){c=cur.c.length;cur.c.push(0)}cur.c[c]=i.e;i.col=c;cur.e=Math.max(cur.e,i.e);cur.n=Math.max(cur.n,c+1);i.cl=cur});
  let hs='',lines='';for(let m=s0;m<=1440;m+=60){const y=(m-s0)*HPX/60;hs+=`<span style="top:${y}px">${fs(z(m/60%24))}:۰۰</span>`;lines+=`<i class="ln" style="top:${y}px"></i>`}
  const cards=its.map(i=>{const h=Math.max((i.e-i.s)*HPX/60-3,28),w=100/i.cl.n,t=i.t,col=priColor(t),hasN=t.note&&t.note.trim();
-  return`<div class="sc-card${i.d?' d':''}${lockedKey(i.k)?' lk':''}" data-a="cb" data-t="${t.id}" data-k="${i.k}" style="top:${(i.s-s0)*HPX/60+1}px;height:${h}px;inset-inline-start:auto;left:calc(${i.col*w}% + 2px);width:calc(${w}% - 4px);background:${col}"><b>${esc(t.title)}</b>${h>=46?`<small>${ic('clock',11)} ${fs(t.time)} – ${fs(hm(i.e))}${h>=64?' · '+fm(i.dur):''}</small>`:''}${h>=84&&hasN?`<div class="dd">${esc(t.note.split('\n')[0])}</div>`:''}</div>`}).join('');
+  return`<div class="sc-card${i.d?' d':''}${lockedKey(i.k,t)?' lk':''}" data-a="cb" data-t="${t.id}" data-k="${i.k}" style="top:${(i.s-s0)*HPX/60+1}px;height:${h}px;inset-inline-start:auto;left:calc(${i.col*w}% + 2px);width:calc(${w}% - 4px);background:${col}"><b>${esc(t.title)}</b>${h>=46?`<small>${ic('clock',11)} ${fs(t.time)} – ${fs(hm(i.e))}${h>=64?' · '+fm(i.dur):''}${inProgress(t,i.k)?' · در حال انجام':''}</small>`:''}${h>=84&&hasN?`<div class="dd">${esc(t.note.split('\n')[0])}</div>`:''}</div>`}).join('');
  const nl=isT&&now>=s0?`<div id="nowl" data-s0="${s0}" style="top:${(now-s0)*HPX/60}px"></div>`:'';
  return`<div class="${ANIM?'a-'+ANIM:''}">${calCardH()}<div class="tl" style="height:${H}px"><div class="tl-h">${hs}</div><div class="tl-b">${lines}${nl}${cards}${its.length?'':'<div class="sch-empty">کار زمان‌دار فعالی برای نمایش نیست</div>'}</div></div></div>`}
 function nowTick(){const n=$('nowl');if(n)n.style.top=((nowM()-+n.dataset.s0)*HPX/60)+'px'}
@@ -163,9 +168,9 @@ const weekDays=off=>{const s=addD(wstart(TD()),off*7),a=[];for(let i=0;i<7;i++)a
 function spark(t){const f=mfirst(TD()),n=mlen(f);let s='';for(let i=0;i<n;i++){const c=cellS(t,addD(f,i));if(c==='off')continue;const h=c==='ok'?22:c==='no'?9:4;s+=`<rect x="${i*7}" y="${24-h}" width="4.5" height="${h}" rx="2" style="fill:${c==='ok'?'var(--ok)':c==='no'?'var(--bad)':'var(--ln)'}"/>`}return`<svg viewBox="0 0 ${n*7} 24" width="100%" height="34" preserveAspectRatio="none" style="transform:scaleX(-1)">${s}</svg>`}
 const HPAL=[['#8B4BD9','بنفش الکتریکی'],['#E8554B','قرمز مرجانی'],['#1E7FD8','آبی اقیانوسی'],['#E0408F','صورتی پررنگ'],['#0E8F8A','فیروزه‌ای عمیق'],['#DB6A10','نارنجی'],['#5B5BD6','آبی بنفش'],['#4C8F12','سبز مرکباتی']],HO=new Set();let HDN={};
 function hcOk(h){let c=/^#[0-9a-f]{6}$/i.test(h||'')?h:'#8B4BD9',r=parseInt(c.slice(1,3),16),g=parseInt(c.slice(3,5),16),b=parseInt(c.slice(5,7),16),k=0;const L=()=>.2126*(r/255)**2.2+.7152*(g/255)**2.2+.0722*(b/255)**2.2;while(L()>.3&&k++<14){r=r*.9|0;g=g*.9|0;b=b*.9|0}return'#'+[r,g,b].map(x=>x.toString(16).padStart(2,'0')).join('')}
-function habitsView(){const hs=S.tasks.filter(t=>t.type==='d').sort((a,b)=>(b.pri??-1)-(a.pri??-1)||a.title.localeCompare(b.title,'fa')),td=TD(),wk=weekDays(0),m30=[];
+function habitsView(){const hs=S.habits.slice().sort((a,b)=>(b.pri??-1)-(a.pri??-1)||a.title.localeCompare(b.title,'fa')),td=TD(),wk=weekDays(0),m30=[];
  for(let i=29;i>=0;i--)m30.push(addD(td,-i));
- if(!hs.length)return`<div class="empty">هنوز عادتی نساختی.<br>عادت همون کار «روزانه»ست. با + بساز.</div>`;
+ if(!hs.length)return`<div class="empty">هنوز عادتی نساختی.<br>با + یک عادت جدید بساز.</div>`;
  const prev=HDN;HDN={};
  return hs.map((t,ix)=>{const pz=(t.ps||[]).some(r=>!r[1]),due=isDue(t,td),dn=isD(t,td),s30=hstat(t,m30),wo=hstat(t,wk).ok,q=sessSum(rec(t,td)),col=hcOk(t.hc),pop=dn&&prev[t.id]===false;HDN[t.id]=dn;
   let big,unit,p;if(t.est){big=fs(q.m);unit='از '+fs(t.est)+' دقیقه';p=q.m?Math.min(1,q.m/t.est):(dn?1:0)}else{big=fs(dn?1:0);unit='از ۱ بار';p=dn?1:0}
@@ -179,11 +184,11 @@ function habitsView(){const hs=S.tasks.filter(t=>t.type==='d').sort((a,b)=>(b.pr
 <div class="hc-det"><div><div class="hc-dp"><div class="pills"><span>پایبندی <b>${s30.n?fs(Math.round(s30.p*100))+'٪':'—'}</b></span><span>زنجیره‌ی فعلی <b>${fs(streak(t))}</b></span><span>بهترین زنجیره <b>${fs(bestStreak(t))}</b></span></div><small>پیشرفت این ماه</small>${spark(t)}</div></div></div></div>`}).join('')}
 function periodDays(){const td=TD();if(SP.mode==='w')return weekDays(SP.off);let f=mfirst(td);for(let i=0;i<Math.abs(SP.off);i++)f=SP.off>0?mfirst(addD(f,32)):mfirst(addD(f,-1));const n=mlen(f),a=[];for(let i=0;i<n;i++)a.push(addD(f,i));return a}
 function perf(days){const td=TD();let ok=0,no=0;days.forEach(D=>{if(D>td)return;occ(D).forEach(([t,k])=>{if(isD(t,k)){const r=rec(t,k);ok+=(r&&r.late>0)?LATE_CREDIT(r.late):1}else no++})});return{ok,no,p:ok+no?ok/(ok+no):0,n:ok+no}}
-function timeIn(days){const set=new Set(days);let m=0;S.tasks.forEach(t=>Object.keys(S.R[t.id]||{}).forEach(k=>{const r=S.R[t.id][k];if(r.d&&r.a){const D=isIso(k)?k:r.dt;if(set.has(D))m+=r.a}}));return m}
+function timeIn(days){const set=new Set(days);let m=0;allEntities().forEach(t=>{const H=history(t);Object.keys(H[t.id]||{}).forEach(k=>{const r=H[t.id][k];if(r.d&&r.a){const D=isIso(k)?k:r.dt;if(set.has(D))m+=r.a}})});return m}
 const dlt=(a,b,unit)=>{const d=a-b;return`<span class="dl ${d>0?'up':d<0?'dn':''}">${d>0?'▲ ':d<0?'▼ ':''}${d===0?'بدون تغییر':fs(Math.abs(Math.round(d)))+unit}</span>`};
 function statsView(){const wk=SP.mode==='w',td=TD(),days=periodDays(),j=jp(days[0]);
  const label=wk?jf(days[0])+' تا '+jf(days[6]):MN[j.m-1]+' '+fs(j.y),pf=perf(days),tm=timeIn(days);
- const hs=S.tasks.filter(t=>t.type==='d'),hv=hs.map(t=>({t,s:hstat(t,days)})).filter(x=>x.s.n>0).sort((a,b)=>b.s.p-a.s.p),best=hv[0],weak=hv.length>1?hv[hv.length-1]:null;
+ const hs=S.habits,hv=hs.map(t=>({t,s:hstat(t,days)})).filter(x=>x.s.n>0).sort((a,b)=>b.s.p-a.s.p),best=hv[0],weak=hv.length>1?hv[hv.length-1]:null;
  const pd=days.map(D=>D>td?null:perf([D])),mx=Math.max(1,...pd.map(q=>q?q.n:0));
  const bars=days.map((D,i)=>{const q=pd[i],pl=q?q.n:0,dn=q?q.ok:0;return`<div class="bc" style="height:${pl?Math.max(10,Math.round(pl/mx*100)):6}%"><i style="height:${pl?Math.round(dn/pl*100):0}%"></i></div>`}).join('');
  const labs=days.map((D,i)=>`<span>${wk?WL[dow(D)]:(i%5===0||i===days.length-1?fs(jp(D).d):'')}</span>`).join('');
@@ -193,7 +198,7 @@ function statsView(){const wk=SP.mode==='w',td=TD(),days=periodDays(),j=jp(days[
 <div class="tiles"><div class="tile g"><small>درصد تکمیل</small><b>${pf.n?fs(Math.round(pf.p*100))+'٪':'—'}</b><em>${fs(Math.round(pf.ok*10)/10)} از ${fs(pf.n)} کار</em></div><div class="tile g"><small>زمان صرف‌شده</small><b>${tm?fm(tm):'—'}</b><em>مجموع زمان واقعی</em></div><div class="tile g"><small>بهترین عادت</small><b style="color:var(--ok)">${best?fs(Math.round(best.s.p*100))+'٪':'—'}</b><em>${best?esc(best.t.title):'عادتی ثبت نشده'}</em></div><div class="tile g"><small>نیازمند توجه</small><b>${weak?fs(Math.round(weak.s.p*100))+'٪':'—'}</b><em>${weak?esc(weak.t.title):'—'}</em></div></div>
 <div class="g card"><b>مقایسه‌ی این هفته با هفته‌ی قبل</b><div class="cmpr"><span>درصد تکمیل</span><span>${tw.n?fs(Math.round(tw.p*100))+'٪':'—'} ${tw.n&&lw.n?dlt(tw.p*100,lw.p*100,'٪'):''}</span></div><div class="cmpr"><span>کارهای انجام‌شده</span><span>${fs(tw.ok)} ${dlt(tw.ok,lw.ok,'')}</span></div><div class="cmpr"><span>زمان صرف‌شده</span><span>${tt?fm(tt):'—'} ${tt||lt?dlt(tt,lt,' دقیقه'):''}</span></div></div>`;
  if(hs.length)h+=`<div class="g card"><b>جدول عادت‌ها</b><div class="tw"><table><thead><tr><th class="nm"></th>${days.map(D=>`<th class="${D===td?'td':''}">${wk?WL[dow(D)]+'<br>':''}${fs(jp(D).d)}</th>`).join('')}</tr></thead><tbody>${hs.map(t=>`<tr><td class="nm">${esc(t.title)}</td>${days.map(D=>{const s=cellS(t,D);return`<td class="${s}">${s==='ok'?ic('check',16):s==='no'?ic('x',16):s==='pd'?'<i class="pd"></i>':''}</td>`}).join('')}</tr>`).join('')}</tbody></table></div><div class="note">تیک: انجام شد · ضربدر قرمز: انجام نشد (قفل) · خالی: برنامه‌ریزی نشده</div></div>`;
- const a=[];S.tasks.forEach(t=>{if(!t.est)return;Object.keys(S.R[t.id]||{}).forEach(k=>{const r=S.R[t.id][k];if(r.d&&r.a)a.push({t,r})})});
+ const a=[];allEntities().forEach(t=>{if(!t.est)return;const H=history(t);Object.keys(H[t.id]||{}).forEach(k=>{const r=H[t.id][k];if(r.d&&r.a)a.push({t,r})})});
  if(a.length){a.sort((x,y)=>(y.r.t||0)-(x.r.t||0));h+=`<div class="g card"><b>دقت تخمین زمان</b><div class="note">سبز: تخمین دقیق · زرد: کمی فرق · قرمز: فرق زیاد</div>${a.slice(0,8).map(x=>`<div class="ar"><span>${esc(x.t.title)}</span>${cmp(x.t.est,x.r.a)}</div>`).join('')}</div>`}
  return h}
 
@@ -374,12 +379,13 @@ const tfield=(p,v,pre)=>{const a=v?v.split(':'):['',''];return`<div class="tf"><
 const rt=p=>{const h=$(p+'h'),m=$(p+'m');if(!h||!m||h.value===''&&m.value==='')return'';let a=+en(h.value||'0'),b=+en(m.value||'0');if(a>=24)a=a===24?0:23;if(b>59)b=59;return z(a)+':'+z(b)};
 const stf=(p,v)=>{const a=v.split(':');$(p+'h').value=fs(a[0]);$(p+'m').value=fs(a[1])};
 /* ---------- task form ---------- */
-function openForm(id,type){const t=id&&task(id);const isHabit=(t&&t.type==='d')||(type?type==='d':TAB==='habits');
- F=t?JSON.parse(JSON.stringify(t)):{id:'',title:'',note:'',type:isHabit?'d':(type||'w'),days:[0,1,2,3,4,5,6],date:isHabit?'':DAY,rep:false,pri:-1,time:'',rem:0,est:0,wg:0,ps:[],subs:[]};
+function openForm(id,type){const t=id&&task(id),habitMode=isHabit(t)||(type?type==='d':TAB==='habits');
+ F=t?JSON.parse(JSON.stringify(t)):{id:'',title:'',note:'',type:habitMode?'d':(type||'w'),days:[0,1,2,3,4,5,6],date:habitMode?'':DAY,rep:false,pri:-1,time:'',rem:0,est:0,wg:0,ps:[],subs:[]};
+ if(habitMode)F.type='d';
  if(F.subs===undefined)F.subs=[];
  if(F.pri===undefined||F.pri===null)F.pri=-1;
- F.more=false;F.descOpen=!!F.note;F.sec='';F._habit=isHabit;
- if(!t&&!isHabit&&TAB==='days')F.date=DAY;
+ F.more=false;F.descOpen=!!F.note;F.sec='';F._habit=habitMode;
+ if(!t&&!habitMode&&TAB==='days')F.date=DAY;
  layer('<div class="sh" id="fsh"></div>');drawForm()}
 function readForm(){if(!$('ft'))return;F.title=$('ft').value;if($('fn'))F.note=$('fn').value;if($('f2h'))F.time=rt('f2');if($('fe')){const raw=en($('fe').value||'');if(raw)F.est=Math.min(+raw,1440)}}
 function drawForm(){const f=F,hasTime=f.type==='d'||!!f.date,TY={d:'روزانه',w:'هفتگی',m:'ماهانه'},PRL={'-1':'بدون اولویت','0':'اولویت پایین','1':'اولویت متوسط','2':'اولویت بالا'};
@@ -420,12 +426,12 @@ function datePick(){const d=DP,j=jp(d.first),td=TD(),len=mlen(d.first);let g='';
  const on=ov.querySelector('.mcs .on');if(on)on.scrollIntoView({inline:'center',block:'nearest'})}
 /* ---------- actual-time dialog ---------- */
 const dur=(s,e)=>{if(!s||!e)return 0;let d=hm2m(e)-hm2m(s);if(d<=0)d+=1440;return d};
-function openAct(id,k){const t=task(id),running=S.tm&&S.tm.id===id&&S.tm.k===k,n=nowHM();AD={id,k,mode:running?'t':'m',tmin:0,s:m2hm(hm2m(n)-(t.est||30)),e:n};layer('<div class="sh" id="ash"></div>');drawAct()}
+function openAct(id,k){const t=task(id);if(!t)return;const running=canTimer(t)&&S.tm&&S.tm.id===id&&S.tm.k===k,n=nowHM();AD={id,k,mode:running?'t':'m',tmin:0,s:m2hm(hm2m(n)-(t.est||30)),e:n};layer('<div class="sh" id="ash"></div>');drawAct()}
 function actMin(){if(AD.mode==='m')return dur(rt('a1'),rt('a2'));return AD.tmin}
 function actRes(){const t=task(AD.id),m=actMin();return m?cmp(t.est,m):'<span class="note">زمان معتبر وارد کن</span>'}
 function drawAct(){const t=task(AD.id),run=S.tm&&S.tm.id===AD.id&&S.tm.k===AD.k;
  $('ash').innerHTML=`<div class="grab"></div><h2>این کار چقدر وقت گرفت؟</h2><p class="note" style="text-align:center;margin:0 0 10px">«${esc(t.title)}» · تخمین تو: ${fm(t.est)}</p>
-<div class="seg"><button class="${AD.mode==='m'?'on':''}" data-a="amode" data-v="m">ثبت دستی</button><button class="${AD.mode==='t'?'on':''}" data-a="amode" data-v="t">زمان‌سنج</button></div>
+${canTimer(t)?`<div class="seg"><button class="${AD.mode==='m'?'on':''}" data-a="amode" data-v="m">ثبت دستی</button><button class="${AD.mode==='t'?'on':''}" data-a="amode" data-v="t">زمان‌سنج</button></div>`:''}
 ${AD.mode==='m'?`<div class="fl">از ساعت</div>${tfield('a1',AD.s)}<div class="fl">تا ساعت</div>${tfield('a2',AD.e)}`:`<div class="big" id="tk">${run?fsec(Math.floor((Date.now()-S.tm.st)/1000)):AD.tmin?fs(AD.tmin)+' دقیقه':'۰۰:۰۰'}</div><div class="rw" style="justify-content:center">${run?`<button class="b r" data-a="tstop">توقف</button>`:`<button class="b" data-a="tstart">${AD.tmin?'شروع دوباره':'شروع'}</button>`}</div>`}
 <div style="text-align:center;margin:16px 0 4px" id="ares">${actRes()}</div>
 <div class="rw" style="margin-top:14px"><button class="b" data-a="aok">ثبت و انجام شد</button><button class="b s" data-a="close">انصراف</button></div>`}
@@ -434,22 +440,22 @@ setInterval(()=>{const e=$('tk');if(e&&S.tm&&AD&&S.tm.id===AD.id)e.textContent=f
 /* ---------- نوبت‌های انجام عادت ---------- */
 const sessions=r=>!r||!r.d?[]:Array.isArray(r.ss)?r.ss:[{i:'L0',s:r.s||'',e:r.e||'',m:r.a||0,t:r.t||0}];
 const sessSum=r=>{const a=sessions(r);return{c:a.length,m:a.reduce((x,y)=>x+(y.m||0),0)}};
-function addSession(t,k,o){const m=S.R[t.id]=S.R[t.id]||{};let r=m[k];if(!r||!r.d){const late=(isIso(k)&&k<TD())?daysAgo(k):0;r={d:1,t:Date.now(),dt:TD(),late,ss:[]}}else if(!Array.isArray(r.ss))r.ss=sessions(r);r.ss.push({i:uid(),s:o.s||'',e:o.e||'',m:o.a||0,t:Date.now()});r.a=r.ss.reduce((x,y)=>x+(y.m||0),0);r.c=r.ss.length;r.d=1;m[k]=r;save()}
+function addSession(t,k,o){if(lockedKey(k,t)){toast('سابقه‌ی عادت پس از یک هفته قفل می‌شود.');return}const H=history(t),m=H[t.id]=H[t.id]||{};let r=m[k];if(!r||!r.d){const late=(isIso(k)&&k<TD())?daysAgo(k):0;r={d:1,t:Date.now(),dt:TD(),late,ss:[]}}else if(!Array.isArray(r.ss))r.ss=sessions(r);r.ss.push({i:uid(),s:o.s||'',e:o.e||'',m:o.a||0,t:Date.now()});r.a=r.ss.reduce((x,y)=>x+(y.m||0),0);r.c=r.ss.length;r.d=1;m[k]=r;save()}
 let SESS=null;
 const hmOf=ms=>{const d=new Date(ms);return z(d.getHours())+':'+z(d.getMinutes())};
 function openSess(id,k){SESS={id,k};layer('<div class="sh" id="ssh"></div>');drawSess()}
 function drawSess(){const el=$('ssh');if(!el||!SESS)return;const t=task(SESS.id),r=t&&rec(t,SESS.k);if(!t||!r||!r.d){closeL();render();return}
- const ss=sessions(r),sm=sessSum(r);
+ const ss=sessions(r),sm=sessSum(r),locked=lockedKey(SESS.k,t);
  el.innerHTML=`<div class="grab"></div><h2>${esc(t.title)}</h2><p class="note" style="text-align:center;margin:0 0 6px">${fs(sm.c)} بار انجام شد · مجموع ${sm.m?fm(sm.m):'—'}</p>
- <div class="g card">${ss.map((x,i)=>`<div class="odr" style="align-items:center"><span>${fs(i+1)}. ${x.s&&x.e?fs(x.s)+' تا '+fs(x.e):'بدون زمان'}</span><b>${x.m?fm(x.m):'—'}</b><button class="ib sm" data-a="ssdel" data-i="${x.i}" aria-label="حذف نوبت">${ic('x',15)}</button></div>`).join('')}</div>
- <div class="rw" style="margin-top:14px"><button class="b" data-a="ssadd">ثبت نوبت جدید</button><button class="b s" data-a="close">بستن</button></div>`}
-A.ssadd=()=>{if(SESS)openAct(SESS.id,SESS.k)};
-A.ssdel=e=>{const id=e.dataset.i;ask('حذف نوبت','این نوبت حذف بشه؟','حذف',()=>{if(!SESS)return;const t=task(SESS.id),m=S.R[SESS.id]||{},r=m[SESS.k];if(!t||!r)return;const ss=(Array.isArray(r.ss)?r.ss:sessions(r)).filter(x=>x.i!==id);if(!ss.length)delete m[SESS.k];else{r.ss=ss;r.a=ss.reduce((x,y)=>x+(y.m||0),0);r.c=ss.length}save();render();drawSess()})};
-function complete(t,k,o){if(t.type==='d'){addSession(t,k,o||{});if($('ssh'))drawSess();render();return}
-const late=(isIso(k)&&k<TD())?daysAgo(k):0;setRec(t,k,Object.assign({d:1,t:Date.now(),dt:TD(),late},o||{}));save();render()}
+ <div class="g card">${ss.map((x,i)=>`<div class="odr" style="align-items:center"><span>${fs(i+1)}. ${x.s&&x.e?fs(x.s)+' تا '+fs(x.e):'بدون زمان'}</span><b>${x.m?fm(x.m):'—'}</b><button class="ib sm" data-a="ssdel" data-i="${x.i}" aria-label="حذف نوبت"${locked?' disabled':''}>${ic('x',15)}</button></div>`).join('')}</div>
+ ${locked?'<p class="note">سابقه‌ی عادت پس از یک هفته قفل شده است.</p>':''}<div class="rw" style="margin-top:14px">${locked?'':`<button class="b" data-a="ssadd">ثبت نوبت جدید</button>`}<button class="b s" data-a="close">بستن</button></div>`}
+  A.ssadd=()=>{if(!SESS)return;const t=task(SESS.id);if(t&&lockedKey(SESS.k,t))return toast('سابقه‌ی عادت پس از یک هفته قفل می‌شود.');openAct(SESS.id,SESS.k)};
+ A.ssdel=e=>{const id=e.dataset.i;ask('حذف نوبت','این نوبت حذف بشه؟','حذف',()=>{if(!SESS)return;const t=task(SESS.id);if(!t||lockedKey(SESS.k,t))return toast('سابقه‌ی عادت پس از یک هفته قفل می‌شود.');const H=history(t),m=H[t.id],r=m&&m[SESS.k];if(!r)return;const ss=(Array.isArray(r.ss)?r.ss:sessions(r)).filter(x=>x.i!==id);if(!ss.length)delete m[SESS.k];else{r.ss=ss;r.a=ss.reduce((x,y)=>x+(y.m||0),0);r.c=ss.length}save();render();drawSess()})};
+ function complete(t,k,o){if(lockedKey(k,t)){toast(isHabit(t)?'سابقه‌ی عادت پس از یک هفته قفل می‌شود':'روزهای گذشته قفل شده‌اند.');return}if(isHabit(t)){addSession(t,k,o||{});if($('ssh'))drawSess();render();return}
+ const late=(isIso(k)&&k<TD())?daysAgo(k):0;setRec(t,k,Object.assign({d:1,t:Date.now(),dt:TD(),late},o||{}));save();render()}
 /* ---------- overdue & notifications panel ---------- */
 const PRN={'-1':'بدون اولویت','0':'اولویت پایین','1':'اولویت متوسط','2':'اولویت بالا'},TYN={d:'روزانه',w:'هفتگی',m:'ماهانه'};
-const movable=t=>t.type!=='d'&&!!t.date&&!t.rep;
+const movable=t=>!isHabit(t)&&!!t.date&&!t.rep;
 const canMove=()=>MOVE_NEEDS_EDIT?!!S.allowPastEdit:true;
 function odRow(m,can){const t=m.t;return`<div class="t" style="--pc:${priColor(t)}"><button class="cb" data-a="cb" data-t="${t.id}" data-k="${m.k}"${can?'':' disabled'}></button><div class="n" data-a="odet" data-t="${t.id}" data-k="${m.k}"><b>${esc(t.title)}</b><small>${TYN[t.type]}${t.time?' · '+fs(t.time):''}${movable(t)?' · قابل انتقال':''}</small></div></div>`}
 function odList(){const ms=missed(MISSED_KEEP),by={},can=!!S.allowPastEdit;ms.forEach(m=>{(by[m.D]=by[m.D]||[]).push(m)});const ds=Object.keys(by).sort().reverse();
@@ -457,12 +463,12 @@ function odList(){const ms=missed(MISSED_KEEP),by={},can=!!S.allowPastEdit;ms.fo
  return`<div class="grab"></div><h2>اعلان‌ها و یادآورها</h2>`+(up.length?`<h3>یادآورهای پیش‌رو امروز</h3>`+up.map(i=>`<div class="t" style="--pc:${priColor(i.t)}"><div class="n"><b>${esc(i.t.title)}</b><small>${ic('clock',12)} ${fs(i.t.time)}</small></div></div>`).join(''):'')+`<h3>کارهای عقب‌افتاده</h3><p class="note" style="text-align:center">${can?'ویرایش روزهای گذشته فعاله؛ می‌تونی کارها رو تکمیل یا ویرایش کنی.':'کارها فقط قابل مشاهده‌ان. برای تکمیل یا ویرایش، تو تنظیمات «ویرایش روزهای گذشته» رو فعال کن.'}</p>`+(ds.length?ds.map(D=>`<h3>${jf(D,true)} · ${fs(daysAgo(D))} روز پیش</h3>`+by[D].map(m=>odRow(m,can)).join('')).join(''):'<div class="empty">اعلان یا کار عقب‌افتاده‌ای نداری.</div>')+'<div class="rw" style="margin-top:14px"><button class="b s" data-a="close">بستن</button></div>'}
 function odDet(){const t=task(OD.id),k=OD.k;if(!t||!missed(MISSED_KEEP).some(m=>m.t.id===t.id&&m.k===k)){OD.v='list';return odList()}
  const can=!!S.allowPastEdit,mv=movable(t),r=(a,b)=>`<div class="odr"><span>${a}</span><b>${b}</b></div>`;
- let h=`<div class="grab"></div><div class="rw" style="justify-content:space-between;flex-wrap:nowrap"><button class="ib" data-a="odback" aria-label="بازگشت">${ic('back',18)}</button><h2 style="margin:0">جزئیات کار</h2><span style="width:40px"></span></div><div class="g card" style="margin-top:12px;border-inline-start:4px solid ${priColor(t)}"><b style="font-size:16px">${esc(t.title)}</b>${r('نوع',TYN[t.type])}${r('تاریخ اصلی',jf(k,true)+' '+fs(jp(k).y))}${r('تأخیر',fs(daysAgo(k))+' روز')}${r('اولویت',PRN[String(t.pri??-1)]||'بدون اولویت')}${t.time?r('ساعت',fs(t.time)):''}${t.est?r(t.type==='d'?'هدف زمانی':'مدت تخمینی',fm(t.est)):''}${t.note?`<div class="fl">توضیحات</div><div class="odnote">${esc(t.note)}</div>`:''}</div><div class="rw" style="margin-top:6px">`;
+ let h=`<div class="grab"></div><div class="rw" style="justify-content:space-between;flex-wrap:nowrap"><button class="ib" data-a="odback" aria-label="بازگشت">${ic('back',18)}</button><h2 style="margin:0">جزئیات کار</h2><span style="width:40px"></span></div><div class="g card" style="margin-top:12px;border-inline-start:4px solid ${priColor(t)}"><b style="font-size:16px">${esc(t.title)}</b>${r('نوع',TYN[t.type])}${r('تاریخ اصلی',jf(k,true)+' '+fs(jp(k).y))}${r('تأخیر',fs(daysAgo(k))+' روز')}${r('اولویت',PRN[String(t.pri??-1)]||'بدون اولویت')}${t.time?r('ساعت',fs(t.time)):''}${t.est?r('مدت تخمینی',fm(t.est)):''}${t.note?`<div class="fl">توضیحات</div><div class="odnote">${esc(t.note)}</div>`:''}</div><div class="rw" style="margin-top:6px">`;
  if(can)h+='<button class="b" data-a="odok">تکمیل کار</button><button class="b s" data-a="odedit">ویرایش</button>';
  if(mv&&canMove())h+='<button class="b s" data-a="odtoday">انتقال به امروز</button><button class="b s" data-a="odother">انتقال به تاریخ دیگر</button>';
  h+='</div>';
  if(!can)h+='<p class="note" style="margin-top:10px">برای تکمیل یا ویرایش، تو تنظیمات «ویرایش روزهای گذشته» رو فعال کن.</p><button class="b s" data-a="odset">رفتن به تنظیمات</button>';
- if(!mv)h+=`<p class="note" style="margin-top:10px">این کار ${t.type==='d'?'روزانه (عادت)':'تکرارشونده'} است و قابل انتقال نیست؛ فقط کارهای یک‌باره‌ی تاریخ‌دار منتقل می‌شوند.</p>`;
+ if(!mv)h+=`<p class="note" style="margin-top:10px">این کار تکرارشونده است و قابل انتقال نیست؛ فقط کارهای یک‌باره‌ی تاریخ‌دار منتقل می‌شوند.</p>`;
  return h}
 function odDraw(){const p=$('odp');if(p)p.innerHTML=OD.v==='det'?odDet():odList()}
 function moveTask(id,D){const t=task(id);if(!t||!movable(t))return;t.date=D;DAY=D;CAL_M=mfirst(D);save();toast('کار به '+jf(D,true)+' منتقل شد');render()}
@@ -475,7 +481,7 @@ function setH(){const th=S.theme,acc=['#BDEBE3','#8b5cf6','#ec4899','#3b82f6','#
  return`<div class="top"><button class="ib" data-a="close">${ic('back',20)}</button><h1 style="font-size:20px">تنظیمات</h1><span style="width:42px"></span></div>
 <h3>۱. ظاهر و شخصی‌سازی</h3><div class="g card"><b>حالت نمایش</b><div style="margin-top:10px">${sg('th',th,[['','خودکار'],['dark','تیره'],['light','روشن']])}</div><div class="fl">رنگ اصلی</div><div class="sw">${acc.map(c=>`<i data-a="ac" data-v="${c}" style="background:${c}" class="${(S.accent||acc[0])===c?'on':''}"></i>`).join('')}</div><div class="fl">نوع فونت</div>${sg('ff',S.font||'Vazirmatn',[['Vazirmatn','وزیرمتن'],['Tahoma','تاهوما'],['system-ui','فونت سیستم'],['Doran','دوران'],['Kamand','کمند'],['YekanBakh','یکان بخ']],'fonts')}</div>
 <h3>۲. ویرایش روزهای گذشته</h3><div class="g card"><p class="note">در حالت غیرفعال، کارهای روزهای گذشته قفل هستند. با فعال‌سازی می‌توانی کارهای عقب‌افتاده را تکمیل یا ویرایش کنی. تکمیل دیرهنگام یک کار، به‌جای امتیاز کامل، ${fs(Math.round(LATE_CREDIT(1)*100))}٪ یک امتیاز می‌دهد.</p>${sg('past',!!S.allowPastEdit,[[false,'غیرفعال'],[true,'فعال']])}</div><h3>۳. اعلان‌ها</h3><div class="g card"><p class="note" style="margin:0 0 10px">${!NA?'اعلان واقعی فقط تو نسخه‌ی نصب‌شده‌ی اندروید کار می‌کنه.':NS.perm?'اعلان فعاله و یادآورها سر وقت، حتی وقتی برنامه بسته است، نشون داده می‌شن.':'اجازه‌ی اعلان داده نشده. برای اینکه یادآور کارها سر وقت نشون داده بشه، دکمه‌ی زیر رو بزن و اجازه بده. اگه پنجره‌ای نیومد: تنظیمات گوشی ← برنامه‌ها ← Planner ← اعلان‌ها.'}</p><div class="rw">${NA&&!NS.perm?`<button class="b" data-a="nperm">فعال‌سازی اعلان</button>`:''}<button class="b s" data-a="ntest">اعلان آزمایشی</button></div></div>
-<h3>۴. پشتیبان‌گیری و بازیابی</h3><div class="g card"><p class="note" style="margin:0 0 10px">${!NA?'پشتیبان‌گیری فایل فقط تو نسخه‌ی اندروید فعاله.':NS.auto?'پشتیبان خودکار روزانه روشنه و هر بار روی همون یک فایل (planner-auto-backup.json) بازنویسی می‌شه'+(NS.dir?' و تو پوشه‌ی انتخابی ذخیره می‌شه.':' و تو حافظه‌ی داخلی برنامه ذخیره می‌شه (با حذف برنامه پاک می‌شه؛ برای امن‌تر بودن یه پوشه انتخاب کن).'):'پشتیبان خودکار خاموشه.'}${last?`<br>آخرین پشتیبان ${NS.ok===false?'ناموفق بود':'موفق'}: ${last}`:''}</p><div class="rw"><button class="b" data-a="bnow">تهیه نسخه‌ی پشتیبان</button><button class="b s" data-a="brest">بازیابی از فایل</button><button class="b s" data-a="bdir">انتخاب پوشه</button><button class="b s" data-a="bauto">${NS.auto?'خاموش کردن خودکار':'روشن کردن خودکار'}</button></div></div>
+<h3>۴. پشتیبان‌گیری و بازیابی</h3><div class="g card"><p class="note" style="margin:0 0 10px">${!NA?'پشتیبان‌گیری فایل فقط تو نسخه‌ی اندروید فعاله.':NS.auto?'پشتیبان خودکار هفتگی روشنه و چهار نسخه‌ی هفتگی آخر نگه داشته می‌شن'+(NS.dir?' و تو پوشه‌ی انتخابی ذخیره می‌شن.':' و تو حافظه‌ی داخلی برنامه ذخیره می‌شن (با حذف برنامه پاک می‌شن؛ برای امن‌تر بودن یه پوشه انتخاب کن).'):'پشتیبان خودکار خاموشه.'}${last?`<br>آخرین پشتیبان ${NS.ok===false?'ناموفق بود':'موفق'}: ${last}`:''}</p><div class="rw"><button class="b" data-a="bnow">تهیه نسخه‌ی پشتیبان</button><button class="b s" data-a="brest">ادغام از فایل پشتیبان</button><button class="b s" data-a="bdir">انتخاب پوشه</button><button class="b s" data-a="bauto">${NS.auto?'خاموش کردن خودکار':'روشن کردن خودکار'}</button></div></div>
 <h3>۵. مدیریت اطلاعات</h3><div class="g card"><div class="rw"><button class="b s" data-a="expc">خروجی CSV (جدول)</button><button class="b s" data-a="expj">خروجی JSON</button><button class="b s" data-a="clr">حذف کارهای یک‌باره‌ی انجام‌شده</button></div></div>
 <h3>۶. درباره‌ی برنامه</h3><div class="g card"><b>Planner</b><p class="note" style="margin:6px 0 0">نسخه‌ی ${esc(NS.ver||'وب')}<br>شناسه: ir.dehgmahdi.planner</p></div>`}
 function openSettings(){layer('<div class="pg" id="spg">'+setH()+'</div>','pgv')}
@@ -519,7 +525,7 @@ A.omn=e=>{OM.first=+e.dataset.v>0?mfirst(addD(OM.first,32)):mfirst(addD(OM.first
 A.omd=e=>{const id=OM.id,D=e.dataset.v;closeL();moveTask(id,D)};
 A.close=()=>closeL();A.settings=()=>openSettings();A.add=()=>toggleAM();A.amt=()=>{closeAM();openForm('','w')};A.amh=()=>{closeAM();openForm('','d')};A.amn=()=>{closeAM();openNoteEditor('')};A.edit=e=>openForm(e.dataset.id);
 A.askok=()=>{closeL();const f=ASK;ASK=null;f&&f()};
-A.cb=e=>{const t=task(e.dataset.t),k=e.dataset.k;if(!t)return;if(lockedKey(k)){toast(k>TD()?'کارهای روزهای آینده رو نمی‌شه تیک زد':'روزهای گذشته قفل شده‌ن؛ از تنظیمات می‌تونی ویرایششون رو فعال کنی');return}if(isD(t,k)){if(t.type==='d'){openSess(t.id,k);return}setRec(t,k,null);save();render();return}if(t.est>0)openAct(t.id,k);else complete(t,k)};
+A.cb=e=>{const t=task(e.dataset.t),k=e.dataset.k;if(!t)return;if(lockedKey(k,t)){toast(k>TD()?'کارهای روزهای آینده رو نمی‌شه تیک زد':isHabit(t)?'عادت‌های ازدست‌رفته پس از یک هفته قفل می‌شن':'روزهای گذشته قفل شده‌ن؛ از تنظیمات «ویرایش روزهای گذشته» را فعال کن');return}if(isD(t,k)){if(isHabit(t)){openSess(t.id,k);return}setRec(t,k,null);save();render();return}if(t.est>0)openAct(t.id,k);else complete(t,k)};
 A.spm=e=>{SP.mode=e.dataset.v;SP.off=0;render()};A.spn=e=>{SP.off+=+e.dataset.v;render()};
 A.ftype=e=>{readForm();F.type=e.dataset.v;drawForm()};A.fall=()=>{readForm();F.days=[0,1,2,3,4,5,6];drawForm()};
 A.fday=e=>{readForm();const i=+e.dataset.v;if(F.days.length===7)F.days=[i];else{const k=F.days.indexOf(i);k<0?F.days.push(i):F.days.splice(k,1);if(!F.days.length)F.days=[i]}drawForm()};
@@ -533,29 +539,33 @@ A.tnow=e=>stf(e.dataset.v,nowHM());A.tclr=e=>{$(e.dataset.v+'h').value='';$(e.da
 A.fsec=e=>{readForm();F.sec=e.dataset.v;drawForm();if(F.sec==='desc'){const n=$('fn');if(n)n.focus()}};
 A.fnum=()=>fmtList('num');A.fbul=()=>fmtList('bul');
 A.fsave=()=>{readForm();const f=F;f.title=f.title.trim();if(!f.title){toast('عنوان کار رو بنویس');return}
- if(f.type==='d'&&!f.days.length){toast('حداقل یک روز انتخاب کن');return}
- if(f.type==='d'){f.date='';f.rep=false}if(!(f.type==='d'||f.date)){f.time='';f.rem=0}
+ if(f._habit&&!f.days.length){toast('حداقل یک روز انتخاب کن');return}
+ if(f._habit){f.date='';f.rep=false}if(!(f._habit||f.date)){f.time='';f.rem=0}
  f.note=f.note.replace(/\s+$/,'');
- if(f.id){const t=task(f.id);Object.assign(t,f)}else S.tasks.push(Object.assign({},f,{id:uid(),from:TD(),cr:Date.now()}));
+ const saved=Object.assign({},f);delete saved._habit;delete saved.sec;delete saved.more;delete saved.descOpen;
+ if(f._habit){saved.kind='habit';delete saved.type}
+ if(f.id){const t=task(f.id);Object.assign(t,saved)}else (f._habit?S.habits:S.tasks).push(Object.assign(saved,{id:uid(),from:TD(),cr:Date.now()}));
  const wantsNotif=!!f.time;save();closeL();render();if(wantsNotif&&NA&&!NS.perm)ask('اجازه‌ی اعلان','برای اینکه یادآور کارها سر وقت، حتی وقتی برنامه بسته است، نمایش داده بشه، Planner به اجازه‌ی نمایش اعلان نیاز داره. فقط برای یادآوری کارهای خودت استفاده می‌شه.','اجازه می‌دم',()=>NA.perm())};
-A.fdel=()=>{const id=F.id;ask('حذف کار','این کار و سابقه‌اش حذف بشه؟','حذف',()=>{S.tasks=S.tasks.filter(t=>t.id!==id);delete S.R[id];save();closeL();render()})};
-A.amode=e=>{if(AD.mode==='m'){AD.s=rt('a1')||AD.s;AD.e=rt('a2')||AD.e}AD.mode=e.dataset.v;drawAct()};
-A.tstart=()=>{S.tm={id:AD.id,k:AD.k,st:Date.now()};AD.tmin=0;AD.ts=0;save();drawAct()};
-A.tstop=()=>{if(!S.tm)return;AD.ts=S.tm.st;AD.te=Date.now();AD.tmin=Math.max(1,Math.round((Date.now()-S.tm.st)/60000));S.tm=null;save();drawAct()};
-A.aok=()=>{const t=task(AD.id),m=actMin();if(!m){toast('زمان معتبر وارد کن');return}const o={a:m};if(AD.mode==='m'){o.s=rt('a1');o.e=rt('a2')}else if(AD.ts){o.s=hmOf(AD.ts);o.e=hmOf(AD.te)}if(S.tm&&S.tm.id===AD.id)S.tm=null;closeL();complete(t,AD.k,o)};
+A.fdel=()=>{const id=F.id,t=task(id);ask(isHabit(t)?'حذف عادت':'حذف کار','این مورد و سابقه‌اش حذف بشه؟','حذف',()=>{if(isHabit(t)){S.habits=S.habits.filter(x=>x.id!==id);delete S.HR[id]}else{S.tasks=S.tasks.filter(x=>x.id!==id);delete S.R[id]}save();closeL();render()})};
+A.amode=e=>{if(e.dataset.v==='t'&&!canTimer(task(AD.id)))return toast('زمان‌سنج فقط برای کارهای دارای زمان تخمینی فعال است');if(AD.mode==='m'){AD.s=rt('a1')||AD.s;AD.e=rt('a2')||AD.e}AD.mode=e.dataset.v;drawAct()};
+A.tstart=()=>{if(!AD||!canTimer(task(AD.id)))return toast('زمان‌سنج فقط برای کارهای دارای زمان تخمینی فعال است');S.tm={id:AD.id,k:AD.k,st:Date.now()};AD.tmin=0;AD.ts=0;save();render();drawAct()};
+A.tstop=()=>{if(!S.tm||!AD||!canTimer(task(AD.id)))return;AD.ts=S.tm.st;AD.te=Date.now();AD.tmin=Math.max(1,Math.round((Date.now()-S.tm.st)/60000));S.tm=null;save();render();drawAct()};
+A.aok=()=>{const t=task(AD.id),m=actMin();if(AD.mode==='t'&&!canTimer(t))return toast('زمان‌سنج فقط برای کارهای دارای زمان تخمینی فعال است');if(!m){toast('زمان معتبر وارد کن');return}const o={a:m};if(AD.mode==='m'){o.s=rt('a1');o.e=rt('a2')}else if(AD.ts){o.s=hmOf(AD.ts);o.e=hmOf(AD.te)}if(S.tm&&S.tm.id===AD.id)S.tm=null;closeL();complete(t,AD.k,o)};
 A.th=e=>{S.theme=e.dataset.v;save();applyTheme();$('spg').innerHTML=setH()};A.ff=e=>{S.font=e.dataset.v;save();applyTheme();$('spg').innerHTML=setH()};A.past=e=>{S.allowPastEdit=e.dataset.v==='true';save();$('spg').innerHTML=setH();render()};A.ac=e=>{S.accent=e.dataset.v;save();applyTheme();$('spg').innerHTML=setH()};
 A.nperm=()=>NA&&NA.perm();A.ntest=()=>NA?NA.test():toast('این یه اعلان آزمایشیه (تو مرورگر فقط پیام داخل برنامه)');
 A.bnow=()=>{if(!NA)return toast('فقط تو نسخه‌ی اندروید');sync();NA.backupNow()};A.brest=()=>NA?NA.restorePick():toast('فقط تو نسخه‌ی اندروید');
 A.bdir=()=>NA?NA.pickDir():toast('فقط تو نسخه‌ی اندروید');A.bauto=()=>{if(!NA)return toast('فقط تو نسخه‌ی اندروید');sync();NA.autoBackup(!NS.auto)};
-A.clr=()=>ask('حذف انجام‌شده‌ها','کارهای یک‌باره‌ی انجام‌شده و سابقه‌شون حذف می‌شن. عادت‌ها و کارهای تکرارشونده دست نمی‌خورن. ادامه بدم؟','حذف',()=>{S.tasks=S.tasks.filter(t=>{if(t.type==='d'||t.rep)return true;const dn=Object.values(S.R[t.id]||{}).some(r=>r.d);if(dn)delete S.R[t.id];return!dn});save();render();$('spg')&&($('spg').innerHTML=setH())});
+A.clr=()=>ask('حذف انجام‌شده‌ها','کارهای یک‌باره‌ی انجام‌شده و سابقه‌شون حذف می‌شن. عادت‌ها و کارهای تکرارشونده دست نمی‌خورن. ادامه بدم؟','حذف',()=>{S.tasks=S.tasks.filter(t=>{if(t.rep)return true;const dn=Object.values(S.R[t.id]||{}).some(r=>r.d);if(dn)delete S.R[t.id];return!dn});save();render();$('spg')&&($('spg').innerHTML=setH())});
 A.more=()=>{readForm();F.more=!F.more;drawForm()};A.fwg=e=>{readForm();F.wg=+e.dataset.v;drawForm()};
 A.fhc=e=>{readForm();F.hc=e.dataset.v;drawForm()};A.hdet=e=>{const id=e.dataset.id,c=e.closest('.hc');HO.has(id)?HO.delete(id):HO.add(id);if(c)c.classList.toggle('open',HO.has(id))};
 document.addEventListener('input',e=>{if(e.target&&e.target.id==='fhcc')F.hc=e.target.value});document.addEventListener('change',e=>{if(e.target&&e.target.id==='fhcc'){readForm();F.hc=e.target.value;drawForm()}});
 A.pause=e=>{const t=task(e.dataset.id);if(!t)return;t.ps=t.ps||[];const o=t.ps.find(r=>!r[1]);if(o)o[1]=addD(TD(),-1);else t.ps.push([TD(),'']);save();render();toast(o?'عادت دوباره فعال شد':'عادت متوقف شد؛ سوابق حفظ می‌شن')};
 
-function csv(){const tn={d:'روزانه',w:'هفتگی',m:'ماهانه'},rows=[['عنوان','نوع','تاریخ','وضعیت','تخمین/هدف (دقیقه)','زمان واقعی (دقیقه)']];
- S.tasks.forEach(t=>{const m=S.R[t.id]||{},ks=Object.keys(m).sort();if(!ks.length)rows.push([t.title,tn[t.type],t.date?jf(t.date)+' '+jp(t.date).y:'','ثبت‌نشده',t.est||'','']);
-  ks.forEach(k=>{const r=m[k],d=isIso(k)?k:(r.dt||'');rows.push([t.title,tn[t.type],d?jf(d)+' '+jp(d).y:'',r.d?'انجام شد':'',t.est||'',r.a||''])})});
+function csv(){const tn={w:'هفتگی',m:'ماهانه'},rows=[['عنوان','نوع','تاریخ','وضعیت','تخمین/هدف (دقیقه)','زمان واقعی (دقیقه)']];
+ const add=(t,H,label)=>{const m=H[t.id]||{},ks=Object.keys(m).sort();if(!ks.length)rows.push([t.title,label,t.date?jf(t.date)+' '+jp(t.date).y:'',S.tm&&S.tm.id===t.id?'در حال انجام':'ثبت‌نشده',t.est||'','']);
+  ks.forEach(k=>{const r=m[k],d=isIso(k)?k:(r.dt||'');rows.push([t.title,label,d?jf(d)+' '+jp(d).y:'',r.d?'انجام شد':inProgress(t,k)?'در حال انجام':'ثبت‌نشده',t.est||'',r.a||''])})};
+ S.tasks.forEach(t=>add(t,S.R,tn[t.type]||'کار'));
+ S.habits.forEach(t=>add(t,S.HR,'عادت'));
  return'\ufeff'+rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n')}
 A.expc=()=>NA?NA.exportFile('planner-export-'+TD()+'.csv','text/csv',csv()):toast('خروجی فایل فقط تو نسخه‌ی اندروید فعاله');
 A.expj=()=>NA?NA.exportFile('planner-export-'+TD()+'.json','application/json',JSON.stringify(exportState())):toast('خروجی فایل فقط تو نسخه‌ی اندروید فعاله');
