@@ -238,7 +238,7 @@ function drawNoteEditor(){
   <div class="nsep"></div>
   <div id="noteBody" class="note-editor-body" contenteditable="true" data-placeholder="یادداشت را بنویس..." style="--nz:${NZ()}">${n.body||''}</div>
  </div>
- <div id="npop"></div>
+ <div id="ntbw"><div id="npop"></div><div id="nalm" role="menu" aria-label="تراز متن">${AL_ORDER.map(([k,cmd,l,i])=>`<button type="button" role="menuitemradio" data-a="nal" data-v="${cmd}" data-al="${k}" aria-label="${l}" aria-checked="false">${ic(i,20)}</button>`).join('')}</div>
  <div id="ntb" role="toolbar">
   <button data-a="nundo" aria-label="بازگشت به قبل" disabled>${ic('undo',22)}</button>
   <button data-a="nredo" aria-label="انجام دوباره" disabled>${ic('redo',22)}</button>
@@ -251,37 +251,76 @@ function drawNoteEditor(){
   <button data-a="nfmt" data-v="insertOrderedList" aria-label="فهرست شماره‌دار">${ic('num',22)}</button>
   <button data-a="nconvert" aria-label="چک‌لیست">${ic('checklist',22)}</button>
   <i class="sp"></i>
-  <button data-a="nfmt" data-v="justifyRight" aria-label="راست‌چین">${ic('alr',22)}</button>
-  <button data-a="nfmt" data-v="justifyCenter" aria-label="وسط‌چین">${ic('center',22)}</button>
-  <button data-a="nfmt" data-v="justifyLeft" aria-label="چپ‌چین">${ic('all',22)}</button>
-  <button data-a="nfmt" data-v="justifyFull" aria-label="جاستیفای">${ic('alj',22)}</button>
- </div>`;
+  <button id="nalb" data-a="nalign" aria-label="تراز متن" aria-haspopup="true" aria-expanded="false">${ic(AL_IC[KB.al||'right'],22)}</button>
+ </div></div>`;
  if(NH.id!==NOTE.id)hReset();else hBtn();
- posTB();
+ $('ntb').addEventListener('scroll',alClose,{passive:true});
+ kbStart();alSync(true);
 }
 const NZ=()=>S.nz||1;
-let VH0=window.innerHeight,NH={s:[],i:-1,id:''};
+let NH={s:[],i:-1,id:''};
 const editing=()=>{const a=document.activeElement;return!!a&&(a.id==='noteBody'||a.id==='noteTitle')};
-let FOCUS_T=0;
-function posTB(){const t=$('ntb');if(!t)return;const vv=window.visualViewport,ed=editing();if(!ed)VH0=window.innerHeight;
- const edge=vv?Math.round(vv.offsetTop+vv.height):window.innerHeight,ko=Math.max(0,window.innerHeight-edge),kr=ed?Math.max(0,VH0-window.innerHeight):0;
- let off=ko>80?ko:0,open=ko>80||kr>80;
- /* اگر کیبورد باز شده ولی مرورگر اندازه‌اش رو گزارش نداد، تخمین می‌زنیم تا نوار و متن زیر کیبورد نرن */
- if(ed&&!open&&Date.now()-FOCUS_T>900){off=Math.round(window.innerHeight*.42);open=true}
- t.classList.toggle('kb',open);t.style.top='auto';t.style.bottom=off+'px';
- const r=document.documentElement.style;r.setProperty('--kb',off+'px');r.setProperty('--kx',ed?'30vh':'0px');
- const p=$('npop');if(p){p.style.top='auto';p.style.bottom=(off+t.offsetHeight+6)+'px'}}
+/* ---------- کنترل‌کننده‌ی واحد موقعیت نوار ابزار، کیبورد و تراز متن ----------
+   فاصله‌ی کیبورد فقط تو kbCalc محاسبه می‌شه و فقط یک‌بار روی #ntbw (والد ثابت نوار و منوها) اعمال می‌شه؛
+   listenerها هنگام خروج از ویرایشگر به‌صورت صریح پاک می‌شن تا به AbortSignal وابسته نباشند. */
+const KB={active:false,listeners:[],raf:0,tms:[],vh0:window.innerHeight,w0:window.innerWidth,off:0,open:false,kx:'',init:false,sel:null,al:'right'};
+const AL_ORDER=[['right','justifyRight','راست‌چین','alr'],['center','justifyCenter','وسط‌چین','center'],['left','justifyLeft','چپ‌چین','all'],['justify','justifyFull','جاستیفای','alj']];
+const AL_IC={right:'alr',center:'center',left:'all',justify:'alj'};
+let AL={listeners:[]};
+const listenerCapture=options=>typeof options==='boolean'?options:!!(options&&options.capture);
+function kbListen(target,type,handler,options){target.addEventListener(type,handler,options);KB.listeners.push(()=>target.removeEventListener(type,handler,listenerCapture(options)))}
+function alListen(target,type,handler,options){target.addEventListener(type,handler,options);AL.listeners.push(()=>target.removeEventListener(type,handler,listenerCapture(options)))}
+function alClearListeners(){AL.listeners.splice(0).forEach(remove=>remove())}
+function kbCalc(){const vv=window.visualViewport,ed=editing(),ih=window.innerHeight;
+ if(!ed||KB.w0!==window.innerWidth){KB.vh0=ih;KB.w0=window.innerWidth}
+ /* اگر WebView خودش کوچک می‌شه (adjustResize) innerHeight کم می‌شه و bottom:0 خودبه‌خود بالای کیبورده؛
+    اگر فقط visualViewport کوچک می‌شه، اختلاف همون ارتفاع واقعی کیبورده */
+ const edge=vv?Math.round(vv.offsetTop+vv.height):ih,ko=Math.max(0,ih-edge),kr=ed?Math.max(0,KB.vh0-ih):0;
+ return{off:ko>80?ko:0,open:ko>80||kr>80,ed}}
+function kbUpdate(){KB.raf=0;if(!KB.active)return;const w=$('ntbw'),t=$('ntb');if(!w||!t){kbStop();return}
+ const c=kbCalc(),r=document.documentElement.style;
+ if(c.off!==KB.off||!KB.init){w.style.bottom=c.off+'px';r.setProperty('--kb',c.off+'px');KB.off=c.off}
+ if(c.open!==KB.open||!KB.init){t.classList.toggle('kb',c.open);KB.open=c.open}
+ const kx=c.ed?'30vh':'0px';if(kx!==KB.kx){r.setProperty('--kx',kx);KB.kx=kx}
+ KB.init=true;alPlace();ensureCaret()}
+const kbSched=()=>{if(KB.active&&!KB.raf)KB.raf=requestAnimationFrame(kbUpdate)};
+function kbSettle(){KB.tms.forEach(clearTimeout);KB.tms=[100,300,600,1000,1400].map(ms=>setTimeout(kbSched,ms));kbSched()}
+function kbStart(){if(KB.active){kbSched();return}
+ KB.active=true;KB.init=false;KB.sel=null;KB.off=0;KB.open=false;KB.kx='';KB.w0=window.innerWidth;
+ const vv=window.visualViewport,isEd=e=>e.target&&(e.target.id==='noteBody'||e.target.id==='noteTitle');
+ if(vv){kbListen(vv,'resize',kbSched,{passive:true});kbListen(vv,'scroll',kbSched,{passive:true})}
+ kbListen(window,'resize',kbSched);kbListen(window,'orientationchange',kbSettle);
+ kbListen(document,'focusin',e=>{if(isEd(e))kbSettle()});
+ kbListen(document,'focusout',e=>{if(isEd(e))kbSettle()});
+ kbListen(document,'input',e=>{if(e.target&&e.target.id==='noteBody')KB.tms.push(setTimeout(ensureCaret,30))});
+ let st=0;kbListen(document,'selectionchange',()=>{if(st)return;st=requestAnimationFrame(()=>{st=0;selSave();alSync();if(document.activeElement===$('noteBody'))ensureCaret()})});
+ kbUpdate()}
+function kbStop(){KB.active=false;KB.listeners.splice(0).forEach(remove=>remove());cancelAnimationFrame(KB.raf);KB.raf=0;KB.tms.forEach(clearTimeout);KB.tms=[];alClose();
+ const r=document.documentElement.style;r.removeProperty('--kb');r.removeProperty('--kx');KB.off=0;KB.open=false;KB.kx='';KB.init=false;KB.sel=null}
 function ensureCaret(){const b=$('noteBody'),t=$('ntb');if(!b||!t||document.activeElement!==b)return;const sl=getSelection();if(!sl.rangeCount)return;const r=sl.getRangeAt(0).cloneRange();r.collapse(false);let rc=r.getClientRects()[0];
  if(!rc||!rc.height){const el=r.startContainer.nodeType===1?r.startContainer:r.startContainer.parentElement;if(!el)return;rc=el.getBoundingClientRect()}
  if(rc.height>160)return;const lim=t.getBoundingClientRect().top-14,sc=b.closest('.ov');if(sc&&rc.bottom>lim)sc.scrollTop+=Math.ceil(rc.bottom-lim)}
-const vvChange=()=>{posTB();ensureCaret()};
-if(window.visualViewport){visualViewport.addEventListener('resize',vvChange);0}
-window.addEventListener('resize',vvChange);
-document.addEventListener('focusin',e=>{if(e.target&&(e.target.id==='noteBody'||e.target.id==='noteTitle')){FOCUS_T=Date.now();[100,300,600,1000,1400].forEach(ms=>setTimeout(vvChange,ms))}});
-document.addEventListener('focusout',()=>setTimeout(posTB,150));
-setInterval(()=>{if($('ntb'))posTB()},200);
-document.addEventListener('input',e=>{if(e.target&&e.target.id==='noteBody')setTimeout(ensureCaret,30)});
-document.addEventListener('selectionchange',()=>{if(document.activeElement===$('noteBody'))requestAnimationFrame(ensureCaret)});
+/* انتخاب متن: ذخیره و بازیابی تا کلیک روی نوار ابزار انتخاب رو از بین نبره */
+function selSave(){const b=$('noteBody'),s=getSelection();if(b&&s&&s.rangeCount&&b.contains(s.anchorNode)&&b.contains(s.focusNode))KB.sel=s.getRangeAt(0).cloneRange()}
+function selRestore(){const b=$('noteBody'),s=getSelection();if(!b||!s)return;if(s.rangeCount&&b.contains(s.anchorNode)&&b.contains(s.focusNode))return;b.focus();const r=KB.sel;if(r&&b.contains(r.startContainer)&&b.contains(r.endContainer)){s.removeAllRanges();s.addRange(r)}}
+/* ---------- کنترل ادغام‌شده‌ی تراز متن ---------- */
+function alCur(){const b=$('noteBody'),s=getSelection();let n=s&&s.rangeCount?s.anchorNode:null;if(!b||!n||!b.contains(n))return KB.al;
+ while(n&&n!==b&&!(n.nodeType===1&&/^(block|list-item|table-cell)$/.test(getComputedStyle(n).display)))n=n.parentNode;
+ if(!n||n.nodeType!==1)n=b;const cs=getComputedStyle(n);let v=cs.textAlign;
+ if(v==='start'||v==='end'){const rtl=cs.direction==='rtl';v=((v==='start')===rtl)?'right':'left'}else if(v==='justify-all')v='justify';
+ return AL_IC[v]?v:'right'}
+function alSync(force){const b=$('nalb');if(!b)return;const v=alCur();if(v===KB.al&&!force)return;KB.al=v;b.innerHTML=ic(AL_IC[v],22);
+ document.querySelectorAll('#nalm [data-al]').forEach(x=>{const on=x.dataset.al===v;x.classList.toggle('on',on);x.setAttribute('aria-checked',on?'true':'false')})}
+function alPlace(){const m=$('nalm'),b=$('nalb');if(!m||!b||!m.classList.contains('show'))return;const r=b.getBoundingClientRect(),w=m.offsetWidth,cw=document.documentElement.clientWidth;
+ m.style.left=Math.round(Math.max(8,Math.min(r.left+r.width/2-w/2,cw-w-8)))+'px'}
+function alOpen(){const m=$('nalm'),b=$('nalb');if(!m||!b)return;const p=$('npop');if(p)p.classList.remove('show');
+ alSync(true);m.classList.add('show');b.setAttribute('aria-expanded','true');alPlace();
+ alClearListeners();
+ alListen(document,'click',e=>{if(!e.target.closest||!e.target.closest('#nalm,#nalb'))alClose()},true);
+ alListen(document,'keydown',e=>{if(e.key==='Escape'){e.preventDefault();alClose()}},true);
+ alListen(document,'beforeinput',()=>alClose(),true)}
+function alClose(){alClearListeners();const m=$('nalm');if(!m||!m.classList.contains('show'))return false;
+ m.classList.remove('show');const b=$('nalb');if(b)b.setAttribute('aria-expanded','false');return true}
 function hBtn(){const u=document.querySelector('#ntb [data-a="nundo"]'),r=document.querySelector('#ntb [data-a="nredo"]');if(u)u.disabled=NH.i<=0;if(r)r.disabled=NH.i>=NH.s.length-1}
 function hReset(){const b=$('noteBody');NH={s:[b?b.innerHTML:''],i:0,id:NOTE?NOTE.id:''};hBtn()}
 function hPush(){const b=$('noteBody');if(!b||NH.i<0)return;const h=b.innerHTML;if(NH.s[NH.i]===h)return;NH.s=NH.s.slice(0,NH.i+1);NH.s.push(h);if(NH.s.length>100)NH.s.shift();NH.i=NH.s.length-1;hBtn()}
@@ -290,7 +329,7 @@ function hGo(d){const b=$('noteBody');if(!b)return;hPush();const j=NH.i+d;if(j<0
  document.addEventListener('touchstart',e=>{if(e.touches.length===2&&e.target.closest&&e.target.closest('.nsheet')){on=true;d0=dist(e.touches)||1;z0=NZ()}},{passive:true});
  document.addEventListener('touchmove',e=>{if(!on||e.touches.length!==2)return;e.preventDefault();S.nz=Math.round(Math.min(2.5,Math.max(.7,z0*dist(e.touches)/d0))*100)/100;const b=$('noteBody');if(b)b.style.setProperty('--nz',S.nz)},{passive:false});
  document.addEventListener('touchend',e=>{if(on&&e.touches.length<2){on=false;save()}})})();
-document.addEventListener('mousedown',e=>{if(e.target.closest&&e.target.closest('#ntb,#npop'))e.preventDefault()});
+document.addEventListener('mousedown',e=>{if(e.target.closest&&e.target.closest('#ntbw'))e.preventDefault()});
 const SZMAP={'x-small':.75,small:.85,medium:1,large:1.25,'x-large':1.5,'xx-large':2,'xxx-large':2.4};
 function fixSizes(b){b.querySelectorAll('[style*="font-size"]').forEach(el=>{const v=el.style.fontSize;if(SZMAP[v]!==undefined){if(SZMAP[v]===1)el.style.removeProperty('font-size');else el.style.fontSize=SZMAP[v]+'em'}if(!el.getAttribute('style'))el.removeAttribute('style')});b.querySelectorAll('font').forEach(f=>{const sp=document.createElement('span');sp.innerHTML=f.innerHTML;if(f.color)sp.style.color=f.color;f.replaceWith(sp)})}
 const TCOLS=['#111111','#B3261E','#C2620A','#1B7F4B','#1E6BB8','#8B3FC1'];
@@ -489,8 +528,8 @@ function openSettings(){layer('<div class="pg" id="spg">'+setH()+'</div>','pgv')
 
 A.nnew=()=>openNoteEditor('');
 A.nedit=e=>openNoteEditor(e.dataset.id);
-A.nback=()=>{saveNoteDraft(true);closeL();render()};
-A.nsave=()=>{saveNoteDraft(true);closeL();render()};
+A.nback=()=>{saveNoteDraft(true);kbStop();closeL();render()};
+A.nsave=()=>{saveNoteDraft(true);kbStop();closeL();render()};
 A.nmenu=e=>{const id=e.dataset.id;if(NOTE_MENU===id){NOTE_MENU='';NOTE_PAL=''}else{NOTE_MENU=id;NOTE_PAL=''}render()};
 A.ncolorshow=e=>{e.stopPropagation&&e.stopPropagation();const id=e.dataset.id;NOTE_PAL=NOTE_PAL===id?'':id;NOTE_MENU=id;render()};
 A.npinlist=e=>{const n=noteById(e.dataset.id);if(!n)return;n.pinned=!n.pinned;NOTE_MENU='';NOTE_PAL='';save();render()};
@@ -498,9 +537,11 @@ A.ndel=e=>{const id=e.dataset.id;NOTE_MENU='';NOTE_PAL='';ask('حذف یاددا
 A.ncolor=e=>{const id=e.dataset.id||(NOTE&&NOTE.id);const n=id&&noteById(id);if(n){n.color=e.dataset.v;if(NOTE&&NOTE.id===n.id)NOTE.color=e.dataset.v;NOTE_PAL='';save();if($('noteEditor'))drawNoteEditor();else render();return}if(NOTE){NOTE.color=e.dataset.v;NOTE_PAL_ED=false;saveNoteDraft(false);drawNoteEditor()}};
 A.npaled=()=>{NOTE_PAL_ED=!NOTE_PAL_ED;const c=$('ncolbar');if(c)c.classList.toggle('show',NOTE_PAL_ED)};
 A.nundo=()=>hGo(-1);A.nredo=()=>hGo(1);
-A.npop=e=>{const p=$('npop');if(!p)return;const k=e.dataset.v;if(p.dataset.k===k&&p.classList.contains('show')){p.classList.remove('show');return}p.dataset.k=k;p.innerHTML=k==='size'?[[2,15],[3,18],[5,22],[6,26]].map(([v,px])=>`<button data-a="nsz" data-v="${v}" aria-label="اندازه">${ic('tsize',px)}</button>`).join(''):TCOLS.map(c=>`<i data-a="ntc" data-v="${c}" style="background:${c}"></i>`).join('');p.classList.add('show');posTB()};
+A.npop=e=>{const p=$('npop');if(!p)return;const k=e.dataset.v;if(p.dataset.k===k&&p.classList.contains('show')){p.classList.remove('show');return}p.dataset.k=k;p.innerHTML=k==='size'?[[2,15],[3,18],[5,22],[6,26]].map(([v,px])=>`<button data-a="nsz" data-v="${v}" aria-label="اندازه">${ic('tsize',px)}</button>`).join(''):TCOLS.map(c=>`<i data-a="ntc" data-v="${c}" style="background:${c}"></i>`).join('');alClose();p.classList.add('show')};
 A.nsz=e=>{const b=$('noteBody');if(!b)return;b.focus();try{document.execCommand('styleWithCSS',false,true);document.execCommand('fontSize',false,e.dataset.v)}catch(x){}fixSizes(b);$('npop').classList.remove('show');saveNoteDraft(false)};
 A.ntc=e=>{const b=$('noteBody');if(!b)return;b.focus();try{document.execCommand('styleWithCSS',false,true);document.execCommand('foreColor',false,e.dataset.v)}catch(x){}fixSizes(b);$('npop').classList.remove('show');saveNoteDraft(false)};
+A.nalign=()=>{const m=$('nalm');if(m&&m.classList.contains('show'))alClose();else alOpen()};
+A.nal=e=>{const b=$('noteBody');if(!b)return;selRestore();try{document.execCommand('styleWithCSS',false,true);document.execCommand(e.dataset.v,false,null)}catch(x){}alClose();saveNoteDraft(false);alSync(true)};
 A.nfmt=e=>{const v=e.dataset.v;const body=$('noteBody');if(!body)return;body.focus();try{document.execCommand('styleWithCSS',false,true);document.execCommand(v,false,null)}catch(err){}saveNoteDraft(false)};
 A.nconvert=()=>{const b=$('noteBody');if(!b)return;b.focus();let el=curBlock(b);
  if(!el){try{document.execCommand('formatBlock',false,'div')}catch(err){}el=curBlock(b)}
@@ -605,7 +646,7 @@ document.addEventListener('input',e=>{const t=e.target;if(t.classList.contains('
 document.addEventListener('beforeinput',e=>{const t=e.target;if(t.id!=='fn'||!/insertLineBreak|insertParagraph/.test(e.inputType))return;const v=t.value,p=t.selectionStart,ls=v.lastIndexOf('\n',p-1)+1,line=en(v.slice(ls,p)),m=line.match(/^(\d+)[.)]\s?(.*)$/),b=line.match(/^•\s?(.*)$/);
  if(m){e.preventDefault();if(!m[2].trim()){t.setRangeText('',ls,p,'end');return}t.setRangeText('\n'+fs(+m[1]+1)+'. ',p,p,'end')}
  else if(b){e.preventDefault();if(!b[1].trim()){t.setRangeText('',ls,p,'end');return}t.setRangeText('\n• ',p,p,'end')}});
-window.onBack=()=>{const l=topL();if(l){if($('noteEditor')&&l.contains($('noteEditor'))){clearTimeout(noteSaveTimer);saveNoteDraft(true);l.remove();render();return true}l.remove();return true}return false};
+window.onBack=()=>{if(alClose())return true;const l=topL();if(l){if($('noteEditor')&&l.contains($('noteEditor'))){clearTimeout(noteSaveTimer);saveNoteDraft(true);kbStop();l.remove();render();return true}l.remove();return true}return false};
 /* ---------- theme & boot ---------- */
 function applyTheme(){const dk=S.theme==='dark'||(S.theme===''&&matchMedia('(prefers-color-scheme:dark)').matches);document.documentElement.classList.toggle('dk',dk);document.documentElement.style.setProperty('--ac',S.accent||'#BDEBE3');document.documentElement.style.setProperty('--font',S.font||'Vazirmatn');document.documentElement.style.zoom=1;try{NA&&NA.bars(dk)}catch(e){}}
 matchMedia('(prefers-color-scheme:dark)').addEventListener&&matchMedia('(prefers-color-scheme:dark)').addEventListener('change',applyTheme);

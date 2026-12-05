@@ -179,18 +179,24 @@ nav button.on{color:var(--ac2)}nav button.on span{display:none}
 .pg.ne{padding-bottom:calc(96px + var(--kb,0px) + var(--kx,0px) + var(--sb))}
 .ov.pgv{animation:none;overscroll-behavior:contain}
 .note-card{box-shadow:inset 0 0 0 1px rgba(0,0,0,.07)!important}.ncol i,.ncolbar i{box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
-#ntb,#npop{position:fixed;z-index:35;display:flex;align-items:center}
-#ntb{left:0;right:0;bottom:0;gap:2px;padding:6px 8px calc(6px + var(--sb));background:var(--bg);border-top:1px solid var(--ln);overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}#ntb.kb{padding-bottom:6px}#ntb::-webkit-scrollbar{display:none}
+#ntbw{position:fixed;left:0;right:0;bottom:0;z-index:35;transition:bottom .2s ease}
+#ntb{position:relative;display:flex;align-items:center;gap:2px;padding:6px 8px calc(6px + var(--sb));transition:padding-bottom .2s ease;background:var(--bg);border-top:1px solid var(--ln);overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}#ntb.kb{padding-bottom:6px}#ntb::-webkit-scrollbar{display:none}
 #ntb button{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:var(--tx);transition:background .15s,color .15s,opacity .15s}
 #ntb button svg{width:22px;height:22px}#ntb button:disabled{opacity:.3}
 #ntb button.on{background:#111111;color:#FFFFFF}
 #ntb i.sp{flex:none;width:1px;height:20px;background:var(--ln);margin:0 4px}
-#npop{display:none;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);gap:6px;padding:6px 10px;border-radius:999px;background:#111111;box-shadow:0 6px 18px rgba(0,0,0,.22)}
-#npop.show{display:flex}
+#npop,#nalm{position:absolute;bottom:100%;margin-bottom:6px;display:none;align-items:center;width:max-content;max-width:calc(100% - 16px);gap:6px;padding:6px 10px;border-radius:999px;background:#111111;box-shadow:0 6px 18px rgba(0,0,0,.22)}
+#npop{left:50%;transform:translateX(-50%);max-width:calc(100% - 24px)}
+#nalm{left:0;gap:4px;padding:5px 8px;animation:nalIn .14s ease-out}
+#nalm button{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:#E4EBE8}#nalm button svg{width:20px;height:20px}#nalm button.on{background:#FFFFFF;color:#111111}
+#ntb button[aria-expanded=true]{background:#111111;color:#FFFFFF}
+@keyframes nalIn{from{opacity:0;transform:translateY(6px) scale(.96)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){#ntbw,#ntb,#nalm{transition:none;animation:none}}
+#npop.show,#nalm.show{display:flex}
 #npop button{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#E4EBE8}#npop button svg{width:18px;height:18px}
 #npop i{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid rgba(255,255,255,.7);display:block}
-:root.dk #npop{background:#222222;box-shadow:0 0 0 1px rgba(255,255,255,.07),0 6px 18px rgba(0,0,0,.35)}
-:root.dk #ntb button.on{background:#BDEBE3;color:#111111}
+:root.dk #npop,:root.dk #nalm{background:#222222;box-shadow:0 0 0 1px rgba(255,255,255,.07),0 6px 18px rgba(0,0,0,.35)}
+:root.dk #ntb button.on,:root.dk #nalm button.on,:root.dk #ntb button[aria-expanded=true]{background:#BDEBE3;color:#111111}
 .nsheet{touch-action:pan-y}
 .ncolbar{display:none;gap:10px;padding:10px 4px 2px;align-items:center;flex-wrap:wrap}.ncolbar.show{display:flex}
 .ncolbar i{width:26px;height:26px;border-radius:50%;border:2px solid transparent;display:block}.ncolbar i.on{border-color:var(--tx);transform:scale(1.1)}
