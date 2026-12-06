@@ -37,6 +37,8 @@ import ir.dehgmahdi.planner.native.PlannerWidget
 class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
     private var pageReady = false
+    private var insNb = 0f   // ارتفاع نوار ناوبری/ژست (dp = پیکسل CSS)
+    private var insKb = 0f   // ارتفاع کیبورد از پایین پنجره (dp)
     private var pendingExport: String? = null
     private val sp get() = Store.p(this)
 
@@ -115,12 +117,18 @@ class MainActivity : ComponentActivity() {
                 pageReady = true
                 push()
                 pull()
+                pushInsets()
             }
         }
         setContentView(web)
         ViewCompat.setOnApplyWindowInsetsListener(web) { v, ins ->
             val b = ins.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
-            v.setPadding(b.left, b.top, b.right, b.bottom)
+            // پایین WebView دیگه padding نمی‌گیره؛ اندازه‌ی واقعی نوار ناوبری و کیبورد به صفحه داده می‌شه
+            v.setPadding(b.left, b.top, b.right, 0)
+            val d = resources.displayMetrics.density
+            insNb = ins.getInsets(WindowInsetsCompat.Type.systemBars()).bottom / d
+            insKb = ins.getInsets(WindowInsetsCompat.Type.ime()).bottom / d
+            pushInsets()
             WindowInsetsCompat.CONSUMED
         }
         handle(intent)
@@ -173,6 +181,11 @@ class MainActivity : ComponentActivity() {
         o.put("auto", sp.getBoolean("auto", true))
         o.put("ver", try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" })
         return o.toString()
+    }
+
+    private fun pushInsets() {
+        if (!pageReady || !::web.isInitialized) return
+        web.post { web.evaluateJavascript("window.__setInsets&&__setInsets($insNb,$insKb)", null) }
     }
 
     private fun push() {
