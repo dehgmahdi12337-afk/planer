@@ -262,43 +262,36 @@ let NH={s:[],i:-1,id:''};
 const editing=()=>{const a=document.activeElement;return!!a&&(a.id==='noteBody'||a.id==='noteTitle')};
 /* ---------- کنترل‌کننده‌ی واحد موقعیت نوار ابزار، کیبورد و تراز متن ----------
    فاصله‌ی کیبورد فقط تو kbCalc محاسبه می‌شه و فقط یک‌بار روی #ntbw (والد ثابت نوار و منوها) اعمال می‌شه؛
-   listenerها هنگام خروج از ویرایشگر به‌صورت صریح پاک می‌شن تا به AbortSignal وابسته نباشند. */
-const KB={active:false,listeners:[],raf:0,tms:[],vh0:window.innerHeight,w0:window.innerWidth,off:0,open:false,kx:'',init:false,sel:null,al:'right'};
+   همه‌ی listenerها با یک AbortController ثبت می‌شن و با kbStop یک‌جا پاک می‌شن. */
+const KB={ac:null,raf:0,tms:[],vh0:window.innerHeight,w0:window.innerWidth,off:0,open:false,kx:'',init:false,sel:null,al:'right'};
 const AL_ORDER=[['right','justifyRight','راست‌چین','alr'],['center','justifyCenter','وسط‌چین','center'],['left','justifyLeft','چپ‌چین','all'],['justify','justifyFull','جاستیفای','alj']];
 const AL_IC={right:'alr',center:'center',left:'all',justify:'alj'};
-let AL={listeners:[]};
-const listenerCapture=options=>typeof options==='boolean'?options:!!(options&&options.capture);
-function kbListen(target,type,handler,options){target.addEventListener(type,handler,options);KB.listeners.push(()=>target.removeEventListener(type,handler,listenerCapture(options)))}
-function alListen(target,type,handler,options){target.addEventListener(type,handler,options);AL.listeners.push(()=>target.removeEventListener(type,handler,listenerCapture(options)))}
-function alClearListeners(){AL.listeners.splice(0).forEach(remove=>remove())}
+let AL={ac:null};
 function kbCalc(){const vv=window.visualViewport,ed=editing(),ih=window.innerHeight;
  if(!ed||KB.w0!==window.innerWidth){KB.vh0=ih;KB.w0=window.innerWidth}
  /* اگر WebView خودش کوچک می‌شه (adjustResize) innerHeight کم می‌شه و bottom:0 خودبه‌خود بالای کیبورده؛
     اگر فقط visualViewport کوچک می‌شه، اختلاف همون ارتفاع واقعی کیبورده */
  const edge=vv?Math.round(vv.offsetTop+vv.height):ih,ko=Math.max(0,ih-edge),kr=ed?Math.max(0,KB.vh0-ih):0;
- const nativeOpen=ed&&NATIVE_IME>80,off=ko>80?ko:(!nativeOpen||kr>80?0:NATIVE_IME);
- return{off,open:ko>80||kr>80||nativeOpen,ed}}
-function kbUpdate(){KB.raf=0;if(!KB.active)return;const w=$('ntbw'),t=$('ntb');if(!w||!t){kbStop();return}
+ return{off:ko>80?ko:0,open:ko>80||kr>80,ed}}
+function kbUpdate(){KB.raf=0;if(!KB.ac)return;const w=$('ntbw'),t=$('ntb');if(!w||!t){kbStop();return}
  const c=kbCalc(),r=document.documentElement.style;
  if(c.off!==KB.off||!KB.init){w.style.bottom=c.off+'px';r.setProperty('--kb',c.off+'px');KB.off=c.off}
  if(c.open!==KB.open||!KB.init){t.classList.toggle('kb',c.open);KB.open=c.open}
  const kx=c.ed?'30vh':'0px';if(kx!==KB.kx){r.setProperty('--kx',kx);KB.kx=kx}
  KB.init=true;alPlace();ensureCaret()}
-const kbSched=()=>{if(KB.active&&!KB.raf)KB.raf=requestAnimationFrame(kbUpdate)};
-let NATIVE_IME=0;
-window.__setInsets=(nav,ime)=>{const n=Number(nav),k=Number(ime);NATIVE_IME=Number.isFinite(k)?Math.max(0,k):0;document.documentElement.style.setProperty('--native-sb',(Number.isFinite(n)?Math.max(0,n):0)+'px');kbSched()};
+const kbSched=()=>{if(KB.ac&&!KB.raf)KB.raf=requestAnimationFrame(kbUpdate)};
 function kbSettle(){KB.tms.forEach(clearTimeout);KB.tms=[100,300,600,1000,1400].map(ms=>setTimeout(kbSched,ms));kbSched()}
-function kbStart(){if(KB.active){kbSched();return}
- KB.active=true;KB.init=false;KB.sel=null;KB.off=0;KB.open=false;KB.kx='';KB.w0=window.innerWidth;
- const vv=window.visualViewport,isEd=e=>e.target&&(e.target.id==='noteBody'||e.target.id==='noteTitle');
- if(vv){kbListen(vv,'resize',kbSched,{passive:true});kbListen(vv,'scroll',kbSched,{passive:true})}
- kbListen(window,'resize',kbSched);kbListen(window,'orientationchange',kbSettle);
- kbListen(document,'focusin',e=>{if(isEd(e))kbSettle()});
- kbListen(document,'focusout',e=>{if(isEd(e))kbSettle()});
- kbListen(document,'input',e=>{if(e.target&&e.target.id==='noteBody')KB.tms.push(setTimeout(ensureCaret,30))});
- let st=0;kbListen(document,'selectionchange',()=>{if(st)return;st=requestAnimationFrame(()=>{st=0;selSave();alSync();if(document.activeElement===$('noteBody'))ensureCaret()})});
+function kbStart(){if(KB.ac){kbSched();return}
+ KB.ac=new AbortController();KB.init=false;KB.sel=null;KB.off=0;KB.open=false;KB.kx='';KB.w0=window.innerWidth;
+ const o={signal:KB.ac.signal},vv=window.visualViewport,isEd=e=>e.target&&(e.target.id==='noteBody'||e.target.id==='noteTitle');
+ if(vv){vv.addEventListener('resize',kbSched,o);vv.addEventListener('scroll',kbSched,o)}
+ addEventListener('resize',kbSched,o);addEventListener('orientationchange',kbSettle,o);
+ document.addEventListener('focusin',e=>{if(isEd(e))kbSettle()},o);
+ document.addEventListener('focusout',e=>{if(isEd(e))kbSettle()},o);
+ document.addEventListener('input',e=>{if(e.target&&e.target.id==='noteBody')KB.tms.push(setTimeout(ensureCaret,30))},o);
+ let st=0;document.addEventListener('selectionchange',()=>{if(st)return;st=requestAnimationFrame(()=>{st=0;selSave();alSync();if(document.activeElement===$('noteBody'))ensureCaret()})},o);
  kbUpdate()}
-function kbStop(){KB.active=false;KB.listeners.splice(0).forEach(remove=>remove());cancelAnimationFrame(KB.raf);KB.raf=0;KB.tms.forEach(clearTimeout);KB.tms=[];alClose();
+function kbStop(){if(KB.ac){KB.ac.abort();KB.ac=null}cancelAnimationFrame(KB.raf);KB.raf=0;KB.tms.forEach(clearTimeout);KB.tms=[];alClose();
  const r=document.documentElement.style;r.removeProperty('--kb');r.removeProperty('--kx');KB.off=0;KB.open=false;KB.kx='';KB.init=false;KB.sel=null}
 function ensureCaret(){const b=$('noteBody'),t=$('ntb');if(!b||!t||document.activeElement!==b)return;const sl=getSelection();if(!sl.rangeCount)return;const r=sl.getRangeAt(0).cloneRange();r.collapse(false);let rc=r.getClientRects()[0];
  if(!rc||!rc.height){const el=r.startContainer.nodeType===1?r.startContainer:r.startContainer.parentElement;if(!el)return;rc=el.getBoundingClientRect()}
@@ -318,11 +311,11 @@ function alPlace(){const m=$('nalm'),b=$('nalb');if(!m||!b||!m.classList.contain
  m.style.left=Math.round(Math.max(8,Math.min(r.left+r.width/2-w/2,cw-w-8)))+'px'}
 function alOpen(){const m=$('nalm'),b=$('nalb');if(!m||!b)return;const p=$('npop');if(p)p.classList.remove('show');
  alSync(true);m.classList.add('show');b.setAttribute('aria-expanded','true');alPlace();
- alClearListeners();
- alListen(document,'click',e=>{if(!e.target.closest||!e.target.closest('#nalm,#nalb'))alClose()},true);
- alListen(document,'keydown',e=>{if(e.key==='Escape'){e.preventDefault();alClose()}},true);
- alListen(document,'beforeinput',()=>alClose(),true)}
-function alClose(){alClearListeners();const m=$('nalm');if(!m||!m.classList.contains('show'))return false;
+ if(AL.ac)AL.ac.abort();AL.ac=new AbortController();const o={signal:AL.ac.signal,capture:true};
+ document.addEventListener('click',e=>{if(!e.target.closest||!e.target.closest('#nalm,#nalb'))alClose()},o);
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();alClose()}},o);
+ document.addEventListener('beforeinput',()=>alClose(),o)}
+function alClose(){if(AL.ac){AL.ac.abort();AL.ac=null}const m=$('nalm');if(!m||!m.classList.contains('show'))return false;
  m.classList.remove('show');const b=$('nalb');if(b)b.setAttribute('aria-expanded','false');return true}
 function hBtn(){const u=document.querySelector('#ntb [data-a="nundo"]'),r=document.querySelector('#ntb [data-a="nredo"]');if(u)u.disabled=NH.i<=0;if(r)r.disabled=NH.i>=NH.s.length-1}
 function hReset(){const b=$('noteBody');NH={s:[b?b.innerHTML:''],i:0,id:NOTE?NOTE.id:''};hBtn()}
