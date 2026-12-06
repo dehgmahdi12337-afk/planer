@@ -264,6 +264,14 @@ const editing=()=>{const a=document.activeElement;return!!a&&(a.id==='noteBody'|
    فاصله‌ی کیبورد فقط تو kbCalc محاسبه می‌شه و فقط یک‌بار روی #ntbw (والد ثابت نوار و منوها) اعمال می‌شه؛
    همه‌ی listenerها با یک AbortController ثبت می‌شن و با kbStop یک‌جا پاک می‌شن. */
 const KB={ac:null,raf:0,tms:[],vh0:window.innerHeight,w0:window.innerWidth,off:0,open:false,kx:'',init:false,sel:null,al:'right'};
+/* دریافت ارتفاع نوار سیستم و کیبورد از MainActivity؛ مقادیر اندروید برحسب dp و معادل CSS px هستند. */
+window.__nativeKbInset=0;
+window.__setInsets=(navBottom,imeBottom)=>{
+ const nb=Math.max(0,Number(navBottom)||0),kb=Math.max(0,Number(imeBottom)||0);
+ document.documentElement.style.setProperty('--sb',Math.max(28,nb)+'px');
+ window.__nativeKbInset=kb;
+ if(KB.ac)kbSched();
+};
 const AL_ORDER=[['right','justifyRight','راست‌چین','alr'],['center','justifyCenter','وسط‌چین','center'],['left','justifyLeft','چپ‌چین','all'],['justify','justifyFull','جاستیفای','alj']];
 const AL_IC={right:'alr',center:'center',left:'all',justify:'alj'};
 let AL={ac:null};
@@ -271,8 +279,9 @@ function kbCalc(){const vv=window.visualViewport,ed=editing(),ih=window.innerHei
  if(!ed||KB.w0!==window.innerWidth){KB.vh0=ih;KB.w0=window.innerWidth}
  /* اگر WebView خودش کوچک می‌شه (adjustResize) innerHeight کم می‌شه و bottom:0 خودبه‌خود بالای کیبورده؛
     اگر فقط visualViewport کوچک می‌شه، اختلاف همون ارتفاع واقعی کیبورده */
- const edge=vv?Math.round(vv.offsetTop+vv.height):ih,ko=Math.max(0,ih-edge),kr=ed?Math.max(0,KB.vh0-ih):0;
- return{off:ko>80?ko:0,open:ko>80||kr>80,ed}}
+ const edge=vv?Math.round(vv.offsetTop+vv.height):ih,ko=Math.max(0,ih-edge),kr=ed?Math.max(0,KB.vh0-ih):0,nk=ed?Math.max(0,window.__nativeKbInset||0):0;
+ const off=Math.max(ko>80?ko:0,kr>80?kr:0,nk>80?nk:0);
+ return{off,open:off>80||ko>80||kr>80||nk>80,ed}}
 function kbUpdate(){KB.raf=0;if(!KB.ac)return;const w=$('ntbw'),t=$('ntb');if(!w||!t){kbStop();return}
  const c=kbCalc(),r=document.documentElement.style;
  if(c.off!==KB.off||!KB.init){w.style.bottom=c.off+'px';r.setProperty('--kb',c.off+'px');KB.off=c.off}
