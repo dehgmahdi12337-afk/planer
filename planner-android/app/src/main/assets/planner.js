@@ -276,7 +276,8 @@ function kbCalc(){const vv=window.visualViewport,ed=editing(),ih=window.innerHei
  /* اگر WebView خودش کوچک می‌شه (adjustResize) innerHeight کم می‌شه و bottom:0 خودبه‌خود بالای کیبورده؛
     اگر فقط visualViewport کوچک می‌شه، اختلاف همون ارتفاع واقعی کیبورده */
  const edge=vv?Math.round(vv.offsetTop+vv.height):ih,ko=Math.max(0,ih-edge),kr=ed?Math.max(0,KB.vh0-ih):0;
- return{off:ko>80?ko:0,open:ko>80||kr>80,ed}}
+ const nativeOpen=ed&&NATIVE_IME>80,off=ko>80?ko:(!nativeOpen||kr>80?0:NATIVE_IME);
+ return{off,open:ko>80||kr>80||nativeOpen,ed}}
 function kbUpdate(){KB.raf=0;if(!KB.active)return;const w=$('ntbw'),t=$('ntb');if(!w||!t){kbStop();return}
  const c=kbCalc(),r=document.documentElement.style;
  if(c.off!==KB.off||!KB.init){w.style.bottom=c.off+'px';r.setProperty('--kb',c.off+'px');KB.off=c.off}
@@ -284,6 +285,8 @@ function kbUpdate(){KB.raf=0;if(!KB.active)return;const w=$('ntbw'),t=$('ntb');i
  const kx=c.ed?'30vh':'0px';if(kx!==KB.kx){r.setProperty('--kx',kx);KB.kx=kx}
  KB.init=true;alPlace();ensureCaret()}
 const kbSched=()=>{if(KB.active&&!KB.raf)KB.raf=requestAnimationFrame(kbUpdate)};
+let NATIVE_IME=0;
+window.__setInsets=(nav,ime)=>{const n=Number(nav),k=Number(ime);NATIVE_IME=Number.isFinite(k)?Math.max(0,k):0;document.documentElement.style.setProperty('--native-sb',(Number.isFinite(n)?Math.max(0,n):0)+'px');kbSched()};
 function kbSettle(){KB.tms.forEach(clearTimeout);KB.tms=[100,300,600,1000,1400].map(ms=>setTimeout(kbSched,ms));kbSched()}
 function kbStart(){if(KB.active){kbSched();return}
  KB.active=true;KB.init=false;KB.sel=null;KB.off=0;KB.open=false;KB.kx='';KB.w0=window.innerWidth;
