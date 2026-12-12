@@ -60,7 +60,7 @@ function validV3(o) {
 }
 
 function parseStored(key) {
- const text=localStorage.getItem(key);
+ const text=PlannerStorage.getItem(key);
  if(!text)return null;
  try{return JSON.parse(text)}catch(e){
   if(key==='planner3')S.storageBlocked=true;
@@ -71,7 +71,7 @@ function parseStored(key) {
 
 function saveMigrationSnapshot(raw) {
  const key='planner3_pre_v4';
- if(localStorage.getItem(key)===null)localStorage.setItem(key,JSON.stringify(raw));
+ if(PlannerStorage.getItem(key)===null)PlannerStorage.setItem(key,JSON.stringify(raw));
 }
 
 function load() {
@@ -85,7 +85,7 @@ function load() {
    try{
     saveMigrationSnapshot(r);
     S=splitV3(r);
-    localStorage.setItem('planner3',JSON.stringify(S));
+    PlannerStorage.setItem('planner3',JSON.stringify(S));
    }catch(e){
     S=splitV3(r);
     S.migrationBlocked=true;
@@ -99,7 +99,7 @@ function load() {
     S=Object.assign(S,migrate(old));
     try{
      saveMigrationSnapshot(old);
-     localStorage.setItem('planner3',JSON.stringify(S));
+     PlannerStorage.setItem('planner3',JSON.stringify(S));
     }catch(e){
      S.migrationBlocked=true;
      toast('مهاجرت انجام نشد؛ نسخه‌ی قبلی حفظ شد. فضای ذخیره‌سازی را بررسی و برنامه را دوباره باز کنید.');
@@ -122,7 +122,7 @@ function load() {
 
 function save(){
  if(S.migrationBlocked||S.storageBlocked){toast('تغییر ذخیره نشد؛ ابتدا مشکل خواندن یا مهاجرت داده‌ها را برطرف کنید.');return false}
- try{localStorage.setItem('planner3',JSON.stringify(S))}catch(e){toast('ذخیره‌ی اطلاعات انجام نشد؛ فضای ذخیره‌سازی را بررسی کنید.');return false}
+ try{PlannerStorage.setItem('planner3',JSON.stringify(S))}catch(e){toast('ذخیره‌ی اطلاعات انجام نشد؛ فضای ذخیره‌سازی را بررسی کنید.');return false}
  syncSoon();
  return true;
 }
@@ -200,10 +200,10 @@ function restoreText(text){
  const d=o.t?new Date(o.t).toLocaleString('fa-IR',{dateStyle:'medium',timeStyle:'short'}):'نامشخص';
  ask('ادغام اطلاعات',`${fs(n.tasks.length)} کار و ${fs(n.habits.length)} عادت از نسخه‌ی پشتیبان ادغام می‌شوند (${d}). موارد هم‌شناسه با اطلاعات فعلی حفظ می‌شوند و سوابق یکتا ادغام می‌شوند. ادامه بدم؟`,'ادغام',()=>{
   try{
-   localStorage.setItem('planner3_prev',JSON.stringify(S));
+   PlannerStorage.setItem('planner3_prev',JSON.stringify(S));
    const restored=mergeStates(S,n);
    restored.tm=null;
-   localStorage.setItem('planner3',JSON.stringify(restored));
+   PlannerStorage.setItem('planner3',JSON.stringify(restored));
    S=restored;
   }catch(e){toast('ادغام انجام نشد؛ اطلاعات فعلی بدون تغییر باقی ماند. فضای ذخیره‌سازی را بررسی کنید.');return}
   syncSoon();applyTheme();render();toast('اطلاعات با موفقیت ادغام شد');
