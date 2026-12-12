@@ -350,7 +350,7 @@ function fromV4State(o){
  return{
   v:3,
   tasks:(o.tasks||[]).concat(habits),
-  R:Object.assign({},o.R||{},o.HR||{}),
+  R:mergeHistory(o.R,o.HR),
   notes:(Array.isArray(o.notes)?o.notes:[]).filter(n=>n&&n.id).map(n=>Object.assign({},n,{body:cleanHTML(n.body||'')})),
   theme:o.theme||'',
   accent:o.accent||'',
@@ -359,33 +359,99 @@ function fromV4State(o){
   tm:o.tm||null
  };
 }
-function load(){let r=null;try{r=JSON.parse(localStorage.getItem('planner3'))}catch(e){}
+/* ---------- backup compatibility ---------- */
+const isDataMap=o=>!!o&&typeof o==='object'&&!Array.isArray(o);
+function validV4State(o){
+ return Array.isArray(o.tasks)&&o.tasks.every(t=>t&&typeof t.id==='string'&&t.id&&typeof t.title==='string'&&t.title.trim()&&['w','m'].includes(t.type))&&
+  Array.isArray(o.habits)&&o.habits.every(h=>h&&typeof h.id==='string'&&h.id&&typeof h.title==='string'&&h.title.trim())&&
+  isDataMap(o.R)&&isDataMap(o.HR)&&(o.notes===undefined||Array.isArray(o.notes));
+}
+function validV3State(o){
+ return Array.isArray(o.tasks)&&o.tasks.every(t=>t&&typeof t.id==='string'&&t.id&&typeof t.title==='string'&&t.title.trim()&&['d','w','m'].includes(t.type))&&isDataMap(o.R);
+}
+function mergeItems(current,incoming){
+ const merged=current.slice(),ids=new Set(current.map(x=>x.id));
+ incoming.forEach(x=>{if(x&&x.id&&!ids.has(x.id)){merged.push(x);ids.add(x.id)}});
+ return merged;
+}
+function mergeRecord(current,incoming){
+ const merged=Object.assign({},incoming,current);
+ if(current.d||incoming.d)merged.d=1;
+ if(Array.isArray(current.ss)||Array.isArray(incoming.ss)){
+  const asSessions=r=>Array.isArray(r.ss)?r.ss:(r.a?[{i:'L0',s:r.s||'',e:r.e||'',m:r.a,t:r.t||0}]:[]);
+  const sessions=[],ids=new Set();
+  [...asSessions(current),...asSessions(incoming)].forEach(s=>{
+   const key=s.i||JSON.stringify(s);
+   if(!ids.has(key)){sessions.push(s);ids.add(key)}
+  });
+  merged.ss=sessions.sort((a,b)=>(a.t||0)-(b.t||0));
+  merged.a=sessions.reduce((sum,s)=>sum+(s.m||0),0);
+  merged.c=sessions.length;
+ }
+ return merged;
+}
+function mergeHistory(current,incoming){
+ const merged=JSON.parse(JSON.stringify(current||{}));
+ Object.keys(incoming||{}).forEach(id=>{
+  if(!merged[id]){merged[id]=incoming[id];return}
+  Object.keys(incoming[id]||{}).forEach(key=>{
+   const existing=merged[id][key],added=incoming[id][key];
+   merged[id][key]=existing?mergeRecord(existing,added):added;
+  });
+ });
+ return merged;
+}
+function mergeStates(current,incoming){
+ return Object.assign({},incoming,current,{
+  v:3,
+  tasks:mergeItems(current.tasks||[],incoming.tasks||[]),
+  R:mergeHistory(current.R,incoming.R),
+  notes:mergeItems(current.notes||[],incoming.notes||[])
+ });
+}
+function load(){let r=null;try{const raw=localStorage.getItem('planner3');if(raw!==null)r=JSON.parse(raw)}catch(e){S.migrationBlocked=true;toast('ذخیره‌سازی Planner قابل خواندن نیست؛ داده‌ها تغییر نکردند.')}
  if(r&&r.v===4){
-  if(!Array.isArray(r.tasks)||!Array.isArray(r.habits)||!r.R||!r.HR){
+  if(!validV4State(r)){
    S.migrationBlocked=true;
    toast('ساختار نسخه ۴ معتبر نیست؛ اطلاعات قبلی دست‌نخورده باقی ماند.');
   }else{
-   S=Object.assign(S,fromV4State(r));
    try{
+    const migrated=fromV4State(r);
     const backupKey='planner3_v4_backup';
-    if(localStorage.getItem(backupKey)===null)localStorage.setItem(backupKey,JSON.stringify(r));
-    localStorage.setItem('planner3',JSON.stringify(S));
+    localStorage.setItem(backupKey,JSON.stringify(r));
+    localStorage.setItem('planner3',JSON.stringify(migrated));
+    S=Object.assign(S,migrated);
    }catch(e){
     S.migrationBlocked=true;
     toast('تبدیل نسخه ۴ انجام نشد؛ نسخه اصلی حفظ شد. فضای ذخیره‌سازی را بررسی کنید.');
    }
   }
- }else if(r&&r.v===3)S=Object.assign(S,r);
+ }else if(r&&r.v===3){
+  if(validV3State(r))S=Object.assign(S,r);
+  else{S.migrationBlocked=true;toast('ساختار نسخه ۳ معتبر نیست؛ اطلاعات قبلی حفظ شدند.')}
+ }
  else if(r&&r.v!==3){
   S.migrationBlocked=true;
   toast('نسخه اطلاعات پشتیبانی نمی‌شود؛ داده‌های قبلی حفظ شدند.');
- }else for(const k of['planner-v2','planner-v1']){try{const o=JSON.parse(localStorage.getItem(k));if(o){Object.assign(S,migrate(o));if(o.theme)S.theme=o.theme;break}}catch(e){}}
+ }else if(!S.migrationBlocked){
+  for(const k of['planner-v2','planner-v1']){
+   let raw;
+   try{raw=localStorage.getItem(k)}catch(e){S.migrationBlocked=true;toast('ذخیره‌سازی Planner قابل خواندن نیست؛ داده‌ها تغییر نکردند.');break}
+   if(raw===null)continue;
+   try{
+    const o=JSON.parse(raw);
+    if(!o||!(Array.isArray(o)||Array.isArray(o.tasks))){S.migrationBlocked=true;toast('ساختار ذخیره‌شده‌ی قبلی معتبر نیست؛ داده‌ها تغییر نکردند.');break}
+    Object.assign(S,migrate(o));if(o.theme)S.theme=o.theme;
+   }catch(e){S.migrationBlocked=true;toast('مهاجرت اطلاعات قبلی انجام نشد؛ داده‌ها تغییر نکردند.');break}
+   break;
+  }
+ }
  S.notes=(S.notes||[]).filter(n=>n&&(!n.trashedAt||Date.now()-n.trashedAt<30*86400000));S.notes.forEach(n=>{n.body=cleanHTML(n.body||'')});if(!S.nwhite){S.notes.forEach(n=>{if(!n.color||n.color==='#F6E1B3')n.color='#FFFFFF'});S.nwhite=1}purgeStale()}
 function purgeStale(){let n=0;S.tasks=S.tasks.filter(t=>{if(t.type==='d'||t.rep||!t.date)return true;if(daysAgo(t.date)<=MISSED_KEEP)return true;if(Object.values(S.R[t.id]||{}).some(r=>r&&r.d))return true;n++;delete S.R[t.id];if(S.tm&&S.tm.id===t.id)S.tm=null;return false});if(n){S.lost=(S.lost||0)+n;save()}return n}
 let LASTDAY=TD();
 function dayTick(){const d=TD();if(d!==LASTDAY){LASTDAY=d;if(DAY<d&&!$('noteEditor')){DAY=d;CAL_M=mfirst(d)}}if(purgeStale()&&!document.querySelector('.ov'))render()}
 setInterval(dayTick,60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)dayTick()});
-function save(){if(S.migrationBlocked){toast('ذخیره متوقف شد تا سازگاری اطلاعات بررسی شود.');return false}try{localStorage.setItem('planner3',JSON.stringify(S))}catch(e){}syncSoon();return true}
+function save(){if(S.migrationBlocked){toast('ذخیره متوقف شد تا سازگاری اطلاعات بررسی شود.');return false}try{localStorage.setItem('planner3',JSON.stringify(S))}catch(e){toast('ذخیره‌ی اطلاعات انجام نشد؛ فضای ذخیره‌سازی را بررسی کنید.');return false}syncSoon();return true}
 /* ---------- occurrences ---------- */
 function occ(D){const out=[];S.tasks.forEach(t=>{
  if(t.type==='d'){if(isDue(t,D))out.push([t,D])}
@@ -948,11 +1014,24 @@ let st;function syncSoon(){clearTimeout(st);st=setTimeout(sync,600)}
 function sync(){if(!NA||S.migrationBlocked)return;try{NA.sync(JSON.stringify({state:JSON.stringify(exportState()),alarms:alarmsList(),widget:widgetList(),dark:document.documentElement.classList.contains('dk')}))}catch(e){}}
 function restoreText(text){let o;try{o=JSON.parse(text)}catch(e){return toast('فایل پشتیبان معتبر نیست (JSON خراب)')}
  let n;
- if(o&&o.app==='planner'&&o.v===4&&Array.isArray(o.tasks)&&Array.isArray(o.habits)&&o.R&&o.HR)n=fromV4State(o);
- else if(o&&o.app==='planner'&&o.v===3&&Array.isArray(o.tasks)&&o.R&&typeof o.R==='object'){if(o.tasks.some(t=>!t||!t.id||!t.title||!['d','w','m'].includes(t.type)))return toast('فایل پشتیبان ناقص است');n={tasks:o.tasks,R:o.R,notes:(Array.isArray(o.notes)?o.notes:[]).filter(x=>x&&x.id).map(x=>Object.assign({},x,{body:cleanHTML(x.body||'')})),theme:o.theme||'',accent:o.accent||'',font:o.font,allowPastEdit:!!o.allowPastEdit}}
- else if(o&&(Array.isArray(o)||Array.isArray(o.tasks))){n=migrate(o);n.theme=o.theme||'';n.accent='';n.notes=[]}else return toast('این فایل مربوط به Planner نیست');
+ try{
+  if(o&&o.app==='planner'&&o.v===4){if(!validV4State(o))return toast('فایل پشتیبان ناقص یا نامعتبر است');n=fromV4State(o)}
+  else if(o&&o.app==='planner'&&o.v===3){if(!validV3State(o))return toast('فایل پشتیبان ناقص یا نامعتبر است');n={tasks:o.tasks,R:o.R,notes:(Array.isArray(o.notes)?o.notes:[]).filter(x=>x&&x.id).map(x=>Object.assign({},x,{body:cleanHTML(x.body||'')})),theme:o.theme||'',accent:o.accent||'',font:o.font,allowPastEdit:!!o.allowPastEdit}}
+  else if(o&&(Array.isArray(o)||Array.isArray(o.tasks))){n=migrate(o);n.theme=o.theme||'';n.accent='';n.notes=[]}
+  else return toast('این فایل مربوط به Planner نیست');
+ }catch(e){return toast('فایل پشتیبان ناقص یا نامعتبر است')}
  const d=o.t?new Date(o.t).toLocaleString('fa-IR',{dateStyle:'medium',timeStyle:'short'}):'نامشخص';
- ask('بازیابی اطلاعات',`فایل شامل ${fs(n.tasks.length)} کار است (تاریخ تهیه: ${d}). اطلاعات فعلی با این فایل جایگزین می‌شه. ادامه بدم؟`,'بازیابی',()=>{try{localStorage.setItem('planner3_prev',JSON.stringify(S))}catch(e){}S.tasks=n.tasks;S.R=n.R;S.notes=n.notes||[];S.theme=n.theme;S.accent=n.accent||S.accent;S.font=n.font||'Vazirmatn';S.allowPastEdit=!!n.allowPastEdit;S.tm=null;save();applyTheme();render();toast('اطلاعات بازیابی شد')})}
+ ask('ادغام اطلاعات',`اطلاعات فایل شامل ${fs(n.tasks.length)} کار است (تاریخ تهیه: ${d}) و با داده‌های فعلی ادغام می‌شود. در موارد هم‌شناسه، اطلاعات فعلی حفظ و سوابق یکتا اضافه می‌شوند. ادامه بدم؟`,'ادغام',()=>{
+  let restored;
+  try{
+   localStorage.setItem('planner3_prev',JSON.stringify(S));
+   restored=mergeStates(S,n);
+   restored.tm=null;
+   localStorage.setItem('planner3',JSON.stringify(restored));
+  }catch(e){toast('ادغام انجام نشد؛ اطلاعات فعلی بدون تغییر باقی ماند. فضای ذخیره‌سازی را بررسی کنید.');return}
+  S=restored;
+  syncSoon();applyTheme();render();toast('اطلاعات با موفقیت ادغام شد')
+ })}
 window.onNative=o=>{if(o.k==='status'){NS=o;const s=$('spg');if(s)s.innerHTML=setH()}
  else if(o.k==='pull'){(o.pending||[]).forEach(p=>{const t=task(p.id);if(t&&!isD(t,p.key)&&!lockedKey(p.key)){if(t.type==='d')addSession(t,p.key,{});else setRec(t,p.key,{d:1,t:Date.now(),dt:TD()})}});if((o.pending||[]).length)save();if(o.open&&task(o.open))openForm(o.open);else if(o.add)openForm('','w');if(o.widgetTime&&task(o.widgetTime.id))openAct(o.widgetTime.id,o.widgetTime.key);render()}
  else if(o.k==='restore')restoreText(o.text);else if(o.k==='toast')toast(o.msg)};
