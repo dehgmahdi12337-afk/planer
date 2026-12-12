@@ -285,4 +285,5 @@ class MainActivity : ComponentActivity(), PlannerBridge.Host {
             web.setBackgroundColor(col)
             window.decorView.setBackgroundColor(col)
         }
-    }}
+    }
+}
